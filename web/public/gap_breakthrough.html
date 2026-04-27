@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>跳空突破策略 - 100%可买入版</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: #0d1117; color: #e1e4e8; min-height: 100vh; }
+
+.header { display: flex; align-items: center; gap: 12px; padding: 12px 24px; border-bottom: 1px solid #21262d; background: #161b22; flex-wrap: wrap; }
+.header h1 { font-size: 18px; color: #d29922; white-space: nowrap; }
+.header .badge { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: #d2992220; color: #d29922; border: 1px solid #9e6a03; }
+.back-link { color: #58a6ff; text-decoration: none; font-size: 13px; padding: 4px 12px; border: 1px solid #30363d; border-radius: 6px; transition: all .15s; white-space: nowrap; }
+.back-link:hover { background: #21262d; }
+
+.container { max-width: 1400px; margin: 0 auto; padding: 16px 24px; }
+
+/* Strategy overview */
+.overview { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+.overview h2 { font-size: 15px; color: #d29922; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+
+/* 8 protection grid */
+.protect-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+@media (max-width: 1100px) { .protect-grid { grid-template-columns: repeat(2, 1fr); } }
+.protect-card { background: #0d1117; border: 1px solid #30363d; border-radius: 6px; padding: 10px; }
+.protect-card .num { font-size: 10px; color: #d29922; font-weight: 700; margin-bottom: 4px; }
+.protect-card .name { font-size: 12px; color: #c9d1d9; font-weight: 500; margin-bottom: 3px; }
+.protect-card .why { font-size: 11px; color: #8b949e; line-height: 1.4; }
+
+/* Formula box */
+.formula-box { background: #0d1117; border: 1px solid #30363d; border-radius: 6px; padding: 12px; margin-bottom: 16px; max-height: 200px; overflow-y: auto; }
+.formula-box pre { font-family: Consolas, "Courier New", monospace; font-size: 12px; color: #79c0ff; line-height: 1.5; white-space: pre-wrap; }
+
+/* Params panel */
+.params-panel { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+.params-panel h3 { font-size: 14px; color: #c9d1d9; margin-bottom: 12px; }
+.params-group { margin-bottom: 14px; }
+.params-group-title { font-size: 11px; color: #8b949e; font-weight: 700; letter-spacing: 1px; margin-bottom: 8px; padding-bottom: 4px; border-bottom: 1px solid #21262d; }
+.param-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+@media (max-width: 900px) { .param-row { grid-template-columns: repeat(2, 1fr); } }
+.param-field label { display: block; font-size: 11px; color: #8b949e; margin-bottom: 3px; }
+.param-field input, .param-field select { width: 100%; background: #0d1117; border: 1px solid #30363d; color: #c9d1d9; padding: 6px 8px; border-radius: 4px; font-size: 12px; }
+.param-field input:focus, .param-field select:focus { outline: none; border-color: #58a6ff; }
+
+/* Next day filter */
+.next-day-filter { background: #1c1610; border: 1px solid #9e6a03; border-radius: 8px; padding: 14px; margin-bottom: 16px; }
+.next-day-filter h3 { font-size: 14px; color: #d29922; margin-bottom: 10px; }
+.filter-rules { display: flex; gap: 16px; flex-wrap: wrap; }
+.filter-rule { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.filter-rule .icon { font-size: 16px; }
+.filter-rule.pass { color: #3fb950; }
+.filter-rule.warn { color: #d29922; }
+.filter-rule.fail { color: #f85149; }
+
+.run-btn { width: 100%; padding: 12px; background: #9e6a03; color: #fff; border: none; border-radius: 6px; font-size: 15px; font-weight: 600; cursor: pointer; }
+.run-btn:hover { background: #d29922; }
+.run-btn:disabled { background: #30363d; cursor: not-allowed; opacity: .6; }
+
+/* Metrics */
+.metrics { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 16px; }
+.mc { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 12px; text-align: center; }
+.mc .lb { font-size: 11px; color: #8b949e; margin-bottom: 4px; }
+.mc .vl { font-size: 22px; font-weight: 700; }
+.mc .vl.pos { color: #f85149; }
+.mc .vl.neg { color: #3fb950; }
+.mc .vl.neu { color: #e1e4e8; }
+.mc .vl.b { color: #58a6ff; }
+.mc .vl.gold { color: #d29922; }
+
+/* Chart */
+.chart-box { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+.chart-box h3 { font-size: 14px; color: #c9d1d9; margin-bottom: 10px; }
+canvas { width: 100%; height: 220px; display: block; }
+
+/* Histogram */
+.hist { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+.hist h3 { font-size: 14px; color: #c9d1d9; margin-bottom: 10px; }
+.bars { display: flex; align-items: flex-end; gap: 1px; height: 90px; }
+.bar { flex: 1; border-radius: 2px 2px 0 0; min-width: 3px; }
+.bar.pos { background: #da3633; }
+.bar.neg { background: #238636; }
+.bar-labels { display: flex; justify-content: space-between; font-size: 11px; color: #8b949e; margin-top: 4px; }
+
+/* Table */
+.tbl-box { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+.tbl-box h3 { font-size: 14px; color: #c9d1d9; margin-bottom: 10px; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th { color: #8b949e; font-weight: 500; padding: 6px 8px; text-align: left; border-bottom: 2px solid #30363d; white-space: nowrap; }
+td { padding: 5px 8px; border-bottom: 1px solid #21262d; }
+tr:hover td { background: #161b22; }
+
+/* Loading */
+.loading { display: none; text-align: center; padding: 50px; color: #8b949e; }
+.loading.on { display: block; }
+.spinner { display: inline-block; width: 28px; height: 28px; border: 3px solid #30363d; border-top-color: #d29922; border-radius: 50%; animation: sp .7s linear infinite; margin-bottom: 8px; }
+@keyframes sp { to { transform: rotate(360deg); } }
+
+#results { display: none; }
+#results.on { display: block; }
+
+/* Year detail toggle */
+.year-toggle { cursor: pointer; color: #58a6ff; }
+.year-detail { display: none; margin-top: 6px; }
+.year-detail.open { display: block; }
+
+/* Condition verify badges */
+.verify-badges { display: flex; flex-wrap: wrap; gap: 3px; }
+.vbadge { font-size: 10px; padding: 1px 4px; border-radius: 3px; white-space: nowrap; }
+.vbadge.pass { background: #23863620; color: #3fb950; border: 1px solid #23863640; }
+.vbadge.fail { background: #f8514920; color: #f85149; border: 1px solid #f8514940; }
+
+/* Summary card */
+.summary-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+@media (max-width: 900px) { .summary-cards { grid-template-columns: 1fr; } }
+.summary-card { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 12px; }
+.summary-card .card-title { font-size: 11px; color: #8b949e; margin-bottom: 6px; }
+.summary-card .card-body { font-size: 12px; color: #c9d1d9; line-height: 1.6; }
+
+/* Condition pass/fail summary */
+.cond-summary { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+.cond-summary h3 { font-size: 14px; color: #c9d1d9; margin-bottom: 10px; }
+.cond-stat { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+@media (max-width: 900px) { .cond-stat { grid-template-columns: repeat(2, 1fr); } }
+.cond-stat-item { text-align: center; padding: 8px; background: #0d1117; border-radius: 6px; }
+.cond-stat-item .cs-val { font-size: 18px; font-weight: 700; }
+.cond-stat-item .cs-lbl { font-size: 11px; color: #8b949e; }
+</style>
+</head>
+<body>
+
+<div class="header">
+    <a href="/" class="back-link">&larr; 返回回测主页</a>
+    <h1>跳空突破策略</h1>
+    <span class="badge">100%可买入版</span>
+    <span class="badge">8重保护</span>
+</div>
+
+<div class="container">
+
+    <!-- 8重保护 -->
+    <div class="overview">
+        <h2>🛡️ 8重保护，确保100%能买到</h2>
+        <div class="protect-grid">
+            <div class="protect-card">
+                <div class="num">#1 当天不涨停</div>
+                <div class="name">排除涨停票</div>
+                <div class="why">涨停票次日大概率高开5%+，买不到</div>
+            </div>
+            <div class="protect-card">
+                <div class="num">#2 涨幅3%-8%</div>
+                <div class="name">限制当天涨幅</div>
+                <div class="why">涨幅太高，次日直接一字板或高开太多</div>
+            </div>
+            <div class="protect-card">
+                <div class="num">#3 收盘&lt;8.5%</div>
+                <div class="name">防止尾盘拉涨停</div>
+                <div class="why">尾盘偷袭涨停的票第二天都买不到</div>
+            </div>
+            <div class="protect-card">
+                <div class="num">#4 上影线>1.5%</div>
+                <div class="name">不是一字板，有换手</div>
+                <div class="why">上影线说明盘中有分歧，次日不会秒板</div>
+            </div>
+            <div class="protect-card">
+                <div class="num">#5 放量≤3.5倍</div>
+                <div class="name">防止天量爆量</div>
+                <div class="why">天量往往是一字板或秒板，次日高开太多</div>
+            </div>
+            <div class="protect-card">
+                <div class="num">#6 缺口0.3%-2.5%</div>
+                <div class="name">缺口不能太大</div>
+                <div class="why">缺口太大说明一致性太强，次日直接高开</div>
+            </div>
+            <div class="protect-card">
+                <div class="num">#7 20日涨幅&lt;25%</div>
+                <div class="name">没暴涨过</div>
+                <div class="why">位置不高，不会连续一字板</div>
+            </div>
+            <div class="protect-card">
+                <div class="num">#8 日均成交>1.5亿</div>
+                <div class="name">流动性好</div>
+                <div class="why">成交活跃，随时能买到，不会无量一字板</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 第二天集合竞价买入筛选 -->
+    <div class="next-day-filter">
+        <h3>⏰ 第二天集合竞价买入筛选（9:25分）</h3>
+        <div class="filter-rules">
+            <div class="filter-rule pass"><span class="icon">✅</span> 高开0%-3% → 可以买</div>
+            <div class="filter-rule warn"><span class="icon">⚠️</span> 高开3%-4% → 谨慎，小仓位</div>
+            <div class="filter-rule fail"><span class="icon">❌</span> 高开>4% → 放弃，追高了</div>
+            <div class="filter-rule fail"><span class="icon">❌</span> 低开 → 放弃，不及预期</div>
+        </div>
+    </div>
+
+    <!-- 参数设置 -->
+    <div class="params-panel">
+        <h3>参数设置</h3>
+
+        <div class="params-group">
+            <div class="params-group-title">🔥 防买不到核心条件</div>
+            <div class="param-row">
+                <div class="param-field">
+                    <label>涨幅下限（%）</label>
+                    <input type="number" id="zfMin" value="3" min="1" max="5" step="0.5">
+                </div>
+                <div class="param-field">
+                    <label>涨幅上限（%）</label>
+                    <input type="number" id="zfMax" value="8" min="5" max="10" step="0.5">
+                </div>
+                <div class="param-field">
+                    <label>收盘涨幅上限（%）</label>
+                    <input type="number" id="closeBelow" value="8.5" min="5" max="10" step="0.5">
+                </div>
+                <div class="param-field">
+                    <label>上影线最小值（%）</label>
+                    <input type="number" id="upperShadow" value="1.5" min="0.5" max="3" step="0.1">
+                </div>
+            </div>
+        </div>
+
+        <div class="params-group">
+            <div class="params-group-title">📊 量能条件</div>
+            <div class="param-row">
+                <div class="param-field">
+                    <label>放量倍数上限</label>
+                    <input type="number" id="volMax" value="3.5" min="2" max="5" step="0.1">
+                </div>
+                <div class="param-field">
+                    <label>温和放量下限</label>
+                    <input type="number" id="volMin" value="1.3" min="1" max="2" step="0.1">
+                </div>
+                <div class="param-field">
+                    <label>跳空缺口下限（%）</label>
+                    <input type="number" id="gapMin" value="0.3" min="0" max="1" step="0.1">
+                </div>
+                <div class="param-field">
+                    <label>跳空缺口上限（%）</label>
+                    <input type="number" id="gapMax" value="2.5" min="1" max="5" step="0.1">
+                </div>
+            </div>
+        </div>
+
+        <div class="params-group">
+            <div class="params-group-title">🎯 胜率保证条件</div>
+            <div class="param-row">
+                <div class="param-field">
+                    <label>20日涨幅上限（%）</label>
+                    <input type="number" id="ret20Max" value="25" min="10" max="50" step="1">
+                </div>
+                <div class="param-field">
+                    <label>日均成交下限（亿）</label>
+                    <input type="number" id="amountMin" value="1.5" min="0.5" max="5" step="0.5">
+                </div>
+                <div class="param-field">
+                    <label>涨停基因回溯天数</label>
+                    <input type="number" id="ztGeneDays" value="3" min="1" max="10" step="1">
+                </div>
+                <div class="param-field">
+                    <label>每日最多买入（支）</label>
+                    <select id="maxPerDay">
+                        <option value="1" selected>1</option>
+                        <option value="2">2</option>
+                        <option value="3">3</option>
+                        <option value="5">5</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <div class="params-group">
+            <div class="params-group-title">⚙️ 交易设置</div>
+            <div class="param-row">
+                <div class="param-field">
+                    <label>股票数量</label>
+                    <select id="nStocks">
+                        <option value="50">50只</option>
+                        <option value="100" selected>100只</option>
+                        <option value="119">119只（全部）</option>
+                    </select>
+                </div>
+                <div class="param-field">
+                    <label>排序方法</label>
+                    <select id="rankMethod">
+                        <option value="ret_10">10日涨幅</option>
+                        <option value="ret_5">5日涨幅</option>
+                        <option value="ret_20">20日涨幅</option>
+                        <option value="daily_gain">当日涨幅</option>
+                        <option value="volume_ratio">放量倍数</option>
+                        <option value="combo_momentum">综合动量</option>
+                    </select>
+                </div>
+                <div class="param-field">
+                    <label>持仓天数</label>
+                    <select id="holdDays">
+                        <option value="1" selected>1天（T+1）</option>
+                        <option value="2">2天</option>
+                        <option value="3">3天</option>
+                        <option value="5">5天</option>
+                    </select>
+                </div>
+                <div class="param-field">
+                    <label>止损线（%，-1=关闭）</label>
+                    <input type="number" id="stopLoss" value="-1" min="-1" max="20" step="0.5">
+                </div>
+            </div>
+        </div>
+
+        <button class="run-btn" id="runBtn" onclick="runBacktest()">🚀 运行回测</button>
+    </div>
+
+    <!-- Results -->
+    <div id="loading" class="loading">
+        <div class="spinner"></div>
+        <div>回测计算中，请稍候...</div>
+    </div>
+    <div id="results"></div>
+</div>
+
+<script>
+var currentResult = null;
+
+function runBacktest() {
+    var btn = document.getElementById('runBtn');
+    btn.disabled = true;
+    btn.textContent = '回测中...';
+    document.getElementById('results').className = '';
+    document.getElementById('loading').className = 'loading on';
+
+    // Read all parameters
+    var zfMin = parseFloat(document.getElementById('zfMin').value);
+    var zfMax = parseFloat(document.getElementById('zfMax').value);
+    var closeBelow = parseFloat(document.getElementById('closeBelow').value);
+    var upperShadow = parseFloat(document.getElementById('upperShadow').value);
+    var volMax = parseFloat(document.getElementById('volMax').value);
+    var volMin = parseFloat(document.getElementById('volMin').value);
+    var gapMin = parseFloat(document.getElementById('gapMin').value);
+    var gapMax = parseFloat(document.getElementById('gapMax').value);
+    var ret20Max = parseFloat(document.getElementById('ret20Max').value);
+    var amountMin = parseFloat(document.getElementById('amountMin').value);
+    var ztGeneDays = parseInt(document.getElementById('ztGeneDays').value);
+    var mpd = parseInt(document.getElementById('maxPerDay').value);
+    var ns = parseInt(document.getElementById('nStocks').value);
+    var rank = document.getElementById('rankMethod').value;
+    var hd = parseInt(document.getElementById('holdDays').value);
+    var sl = parseFloat(document.getElementById('stopLoss').value);
+
+    // Build conditions array matching the new server conditions
+    var conditions = [
+        // 防买不到核心条件
+        { id: 'no_limit_up', enabled: true },                        // 当天不涨停
+        { id: 'zf_range', enabled: true, min: zfMin, max: zfMax },  // 涨幅3%-8%
+        { id: 'close_below', enabled: true, value: closeBelow },     // 收盘<8.5%
+        { id: 'upper_shadow', enabled: true, value: upperShadow },  // 上影线>1.5%
+        // 量能条件
+        { id: 'vol_ratio_max', enabled: true, value: volMax },      // 放量不超过3.5倍
+        { id: 'vol_ratio_range', enabled: true, min: volMin, max: volMax },  // 温和放量
+        { id: 'gap_range', enabled: true, min: gapMin, max: gapMax }, // 跳空缺口0.3%-2.5%
+        // 胜率保证条件
+        { id: 'macd', enabled: true },                               // MACD金叉零轴上
+        { id: 'bull', enabled: true },                               // 均线多头
+        { id: 'close_high', enabled: true, value: 0.65 },           // 收盘在高位
+        { id: 'zt_gene', enabled: true, value: ztGeneDays },        // 涨停基因
+        { id: 'ret_20_range', enabled: true, min: 0, max: ret20Max }, // 20日涨幅<25%
+        { id: 'amount_ok', enabled: true, value: amountMin },       // 流动性
+    ];
+
+    fetch('/api/backtest', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            conditions: conditions,
+            rankMethod: rank,
+            maxPerDay: mpd,
+            nStocks: ns,
+            holdDays: hd,
+            stopLoss: sl,
+            takeProfit: -1,
+        })
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+        if (d.error) {
+            document.getElementById('results').innerHTML = '<div style="background:#1c1315;border:1px solid #f8514940;border-radius:8px;padding:16px;color:#f85149;text-align:center;">回测出错：' + d.error + '</div>';
+            document.getElementById('results').className = 'on';
+            return;
+        }
+        currentResult = d;
+        renderResults(d, {
+            zfMin: zfMin, zfMax: zfMax, closeBelow: closeBelow,
+            upperShadow: upperShadow, volMax: volMax, volMin: volMin,
+            gapMin: gapMin, gapMax: gapMax, ret20Max: ret20Max,
+            amountMin: amountMin, ztGeneDays: ztGeneDays,
+            rankMethod: rank, holdDays: hd, stopLoss: sl, maxPerDay: mpd, nStocks: ns,
+        });
+    })
+    .catch(function(e) {
+        document.getElementById('results').innerHTML = '<div style="background:#1c1315;border:1px solid #f8514940;border-radius:8px;padding:16px;color:#f85149;text-align:center;">请求失败：' + e.message + '</div>';
+        document.getElementById('results').className = 'on';
+    })
+    .finally(function() {
+        btn.disabled = false;
+        btn.textContent = '🚀 运行回测';
+        document.getElementById('loading').className = 'loading';
+    });
+}
+
+function renderResults(d, cfg) {
+    var html = '';
+
+    // Condition pass summary
+    html += '<div class="cond-summary"><h3>🛡️ 条件通过率总览</h3>';
+    html += '<div class="cond-stat">';
+    html += '<div class="cond-stat-item"><div class="cs-val" style="color:#58a6ff">' + d.totalSignals + '</div><div class="cs-lbl">总信号数</div></div>';
+    html += '<div class="cond-stat-item"><div class="cs-val" style="color:#d29922">' + d.daysWithSignals + '</div><div class="cs-lbl">有信号天数</div></div>';
+    html += '<div class="cond-stat-item"><div class="cs-val" style="color:#58a6ff">' + d.maxPool + '</div><div class="cs-lbl">单日最多候选</div></div>';
+    html += '<div class="cond-stat-item"><div class="cs-val" style="color:#8b949e">' + d.avgPool.toFixed(1) + '</div><div class="cs-lbl">日均候选</div></div>';
+    html += '</div></div>';
+
+    // Metrics
+    html += '<div class="metrics">';
+    html += mc('胜率', (d.winRate * 100).toFixed(1) + '%', d.winRate >= 0.5 ? 'pos' : 'neg');
+    html += mc('总交易', d.n + ' 笔', 'b');
+    html += mc('盈利/亏损', d.wins + ' / ' + d.losses, 'pos');
+    html += mc('每笔均收益', fmt(d.avg), d.avg >= 0 ? 'pos' : 'neg');
+    html += mc('年化收益', fmt(d.ann), d.ann >= 0 ? 'pos' : 'neg');
+    html += mc('夏普比率', d.sharpe.toFixed(2), d.sharpe > 1 ? 'pos' : 'neg');
+    html += mc('盈亏比', d.pf >= 999 ? '∞' : d.pf.toFixed(2), d.pf >= 1.5 ? 'pos' : 'neg');
+    html += mc('20年累计', fmt(d.cum), d.cum >= 0 ? 'pos' : 'neg');
+    html += mc('每笔成本', (d.cost * 100).toFixed(2) + '%', 'neu');
+    html += '</div>';
+
+    // Summary cards
+    html += '<div class="summary-cards">';
+    html += '<div class="summary-card"><div class="card-title">策略配置</div><div class="card-body">';
+    html += '涨幅 ' + cfg.zfMin + '-' + cfg.zfMax + '%<br>';
+    html += '收盘 &lt; ' + cfg.closeBelow + '%<br>';
+    html += '上影线 &gt; ' + cfg.upperShadow + '%<br>';
+    html += '缺口 ' + cfg.gapMin + '-' + cfg.gapMax + '%<br>';
+    html += '放量 ' + cfg.volMin + '-' + cfg.volMax + 'x';
+    html += '</div></div>';
+
+    html += '<div class="summary-card"><div class="card-title">胜率保证</div><div class="card-body">';
+    html += 'MACD金叉 + 均线多头<br>';
+    html += '收盘在高位 &gt; 65%<br>';
+    html += '涨停基因（近' + cfg.ztGeneDays + '天）<br>';
+    html += '20日涨幅 &lt; ' + cfg.ret20Max + '%<br>';
+    html += '日均成交 &gt; ' + cfg.amountMin + '亿';
+    html += '</div></div>';
+
+    html += '<div class="summary-card"><div class="card-title">交易设置</div><div class="card-body">';
+    html += '排序: ' + rankLabel(cfg.rankMethod) + '<br>';
+    html += '每日最多: ' + cfg.maxPerDay + ' 支<br>';
+    html += '持仓: ' + cfg.holdDays + ' 天<br>';
+    html += cfg.stopLoss >= 0 ? '止损: ' + cfg.stopLoss + '%' : '止损: 关闭';
+    html += '</div></div>';
+    html += '</div>';
+
+    // Chart
+    html += '<div class="chart-box"><h3>累计收益曲线</h3>';
+    html += '<canvas id="eqChart" height="220"></canvas></div>';
+
+    // Histogram
+    html += '<div class="hist"><h3>收益分布直方图</h3>';
+    var allRets = [];
+    d.yearResults.forEach(function(y) { y.trades.forEach(function(t) { allRets.push(t.ret); }); });
+    html += buildHist(allRets);
+    html += '</div>';
+
+    // Yearly table
+    html += '<div class="tbl-box"><h3>逐年度表现</h3>';
+    html += '<table><thead><tr><th>年份</th><th>交易</th><th>胜率</th><th>均收益/笔</th><th>累计收益</th><th>明细</th></tr></thead><tbody>';
+    d.yearResults.forEach(function(y, idx) {
+        var c = y.cum >= 0 ? '#f85149' : '#3fb950';
+        var wr = (y.winRate * 100).toFixed(1);
+        html += '<tr>';
+        html += '<td style="font-weight:600;">' + y.year + '</td>';
+        html += '<td>' + y.n + '</td>';
+        html += '<td style="color:' + c + '">' + wr + '%</td>';
+        html += '<td style="color:' + c + '">' + fmt(y.avg) + '</td>';
+        html += '<td style="color:' + c + '">' + fmt(y.cum) + '</td>';
+        html += '<td><span class="year-toggle" onclick="toggleYearDetail(' + idx + ')">[+]</span></td>';
+        html += '</tr>';
+    });
+    html += '</tbody></table>';
+
+    // Year detail sections
+    d.yearResults.forEach(function(y, idx) {
+        html += '<div id="yrDetail' + idx + '" class="year-detail">';
+        html += '<table><thead><tr><th>#</th><th>买入日期</th><th>股票</th><th>买入价</th><th>卖出价</th><th>净收益</th><th>原因</th><th>条件验证</th></tr></thead><tbody>';
+        if (y.trades && y.trades.length > 0) {
+            y.trades.forEach(function(t, ti) {
+                var tc = t.ret >= 0 ? '#f85149' : '#3fb950';
+                html += '<tr><td>' + (ti+1) + '</td><td>' + t.date + '</td><td>' + (t.symbol || t.name || '-') + '</td>';
+                html += '<td>' + t.buyPrice.toFixed(2) + '</td>';
+                html += '<td>' + t.sellPrice.toFixed(2) + '</td>';
+                html += '<td style="color:' + tc + '">' + (t.ret * 100).toFixed(2) + '%</td>';
+                html += '<td>' + (t.exitReason || '-') + '</td>';
+                html += '<td>' + renderVerify(t.verify) + '</td></tr>';
+            });
+        }
+        html += '</tbody></table></div>';
+    });
+    html += '</div>';
+
+    var el = document.getElementById('results');
+    el.innerHTML = html;
+    el.className = 'on';
+
+    setTimeout(function() { drawChart(d.equityCurve); }, 50);
+}
+
+function renderVerify(v) {
+    if (!v) return '-';
+    var badges = [];
+    var checks = [
+        { key: 'no_limit_up', label: '不涨停', pass: function(val) { return !val; } },
+        { key: 'zf_today', label: '涨幅', pass: function(val) { return val != null && val >= 3 && val <= 8; } },
+        { key: 'close_zf', label: '收盘', pass: function(val) { return val != null && val < 8.5; } },
+        { key: 'upper_shadow', label: '上影', pass: function(val) { return val != null && val >= 1.5; } },
+        { key: 'vol_ratio', label: '量比', pass: function(val) { return val != null && val >= 1.3 && val <= 3.5; } },
+        { key: 'vol_ratio_max', label: '放量', pass: function(val) { return val != null && val <= 3.5; } },
+        { key: 'gap_pct', label: '缺口', pass: function(val) { return val != null && val >= 0.3 && val <= 2.5; } },
+        { key: 'zt_gene', label: '涨停基因', pass: function(val) { return val === true; } },
+        { key: 'ret_20', label: '20日涨幅', pass: function(val) { return val != null && val >= 0 && val <= 25; } },
+        { key: 'avg_amount_yi', label: '成交额', pass: function(val) { return val != null && val >= 1.5; } },
+    ];
+    checks.forEach(function(c) {
+        if (v[c.key] !== undefined) {
+            var displayVal = v[c.key];
+            if (typeof displayVal === 'boolean') displayVal = displayVal ? '是' : '否';
+            else if (typeof displayVal === 'number') displayVal = displayVal.toFixed(1);
+            var ok = c.pass(v[c.key]);
+            badges.push('<span class="vbadge ' + (ok ? 'pass' : 'fail') + '">' + c.label + ':' + displayVal + '</span>');
+        }
+    });
+    if (badges.length === 0) return '-';
+    return '<div class="verify-badges">' + badges.join('') + '</div>';
+}
+
+function mc(label, value, cls) {
+    return '<div class="mc"><div class="lb">' + label + '</div><div class="vl ' + cls + '">' + value + '</div></div>';
+}
+
+function fmt(n) {
+    return (n >= 0 ? '+' : '') + (n * 100).toFixed(2) + '%';
+}
+
+function rankLabel(v) {
+    var map = { ret_10: '10日涨幅', ret_5: '5日涨幅', ret_20: '20日涨幅', daily_gain: '当日涨幅', volume_ratio: '放量倍数', combo_momentum: '综合动量' };
+    return map[v] || v;
+}
+
+function toggleYearDetail(idx) {
+    var el = document.getElementById('yrDetail' + idx);
+    if (!el) return;
+    if (el.className === 'year-detail') {
+        el.className = 'year-detail open';
+    } else {
+        el.className = 'year-detail';
+    }
+}
+
+function buildHist(rets) {
+    if (rets.length === 0) return '<div style="color:#8b949e;padding:20px;text-align:center;">无数据</div>';
+    var min = Math.min.apply(null, rets);
+    var max = Math.max.apply(null, rets);
+    var n = 40;
+    var step = (max - min) / n || 0.001;
+    var bins = new Array(n).fill(0);
+    rets.forEach(function(r) {
+        var idx = Math.min(n - 1, Math.floor((r - min) / step));
+        bins[idx]++;
+    });
+    var maxBin = Math.max.apply(null, bins);
+
+    var html = '<div class="bars">';
+    bins.forEach(function(cnt, i) {
+        var h = maxBin > 0 ? (cnt / maxBin) * 80 : 0;
+        var pct = min + i * step;
+        var cls = pct >= 0 ? 'pos' : 'neg';
+        html += '<div class="bar ' + cls + '" style="height:' + Math.max(h, 1) + 'px;" title="' + (pct*100).toFixed(2) + '%: ' + cnt + '笔"></div>';
+    });
+    html += '</div>';
+    html += '<div class="bar-labels"><span>' + (min*100).toFixed(2) + '%</span><span>0%</span><span>' + (max*100).toFixed(2) + '%</span></div>';
+    return html;
+}
+
+function drawChart(data) {
+    var canvas = document.getElementById('eqChart');
+    if (!canvas) return;
+    var ctx = canvas.getContext('2d');
+    var rect = canvas.parentElement.getBoundingClientRect();
+    var W = rect.width - 32;
+    var H = 220;
+    canvas.width = W * 2;
+    canvas.height = H * 2;
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.scale(2, 2);
+    ctx.clearRect(0, 0, W, H);
+
+    if (!data || data.length < 2) return;
+
+    var pad = { t: 8, r: 15, b: 25, l: 55 };
+    var cW = W - pad.l - pad.r;
+    var cH = H - pad.t - pad.b;
+
+    var vals = data.map(function(d) { return d.equity; });
+    var minV = Math.min(0, Math.min.apply(null, vals));
+    var maxV = Math.max.apply(null, vals);
+    var range = maxV - minV || 1;
+
+    var x = function(i) { return pad.l + (i / (data.length - 1)) * cW; };
+    var y = function(v) { return pad.t + (1 - (v - minV) / range) * cH; };
+
+    // Grid
+    ctx.strokeStyle = '#21262d';
+    ctx.lineWidth = 0.5;
+    for (var i = 0; i <= 4; i++) {
+        var gy = pad.t + (i / 4) * cH;
+        ctx.beginPath(); ctx.moveTo(pad.l, gy); ctx.lineTo(W - pad.r, gy); ctx.stroke();
+        var val = maxV - (i / 4) * range;
+        ctx.fillStyle = '#6e7681';
+        ctx.font = '10px sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText((val * 100).toFixed(0) + '%', pad.l - 4, gy + 3);
+    }
+
+    // Zero line
+    if (minV < 0 && maxV > 0) {
+        ctx.strokeStyle = '#484f58';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(pad.l, y(0)); ctx.lineTo(W - pad.r, y(0)); ctx.stroke();
+    }
+
+    // Line
+    var gradient = ctx.createLinearGradient(0, pad.t, 0, pad.t + cH);
+    gradient.addColorStop(0, '#d29922');
+    gradient.addColorStop(1, '#3fb950');
+    ctx.strokeStyle = gradient;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (var j = 0; j < data.length; j++) {
+        if (j === 0) ctx.moveTo(x(j), y(data[j].equity));
+        else ctx.lineTo(x(j), y(data[j].equity));
+    }
+    ctx.stroke();
+
+    // Fill
+    ctx.beginPath();
+    ctx.moveTo(x(0), y(0));
+    for (var k = 0; k < data.length; k++) ctx.lineTo(x(k), y(data[k].equity));
+    ctx.lineTo(x(data.length - 1), y(0));
+    ctx.closePath();
+    var fg = ctx.createLinearGradient(0, pad.t, 0, pad.t + cH);
+    if (vals[vals.length - 1] >= 0) {
+        fg.addColorStop(0, 'rgba(210,153,34,0.12)');
+        fg.addColorStop(1, 'rgba(210,153,34,0)');
+    } else {
+        fg.addColorStop(0, 'rgba(63,185,80,0)');
+        fg.addColorStop(1, 'rgba(63,185,80,0.12)');
+    }
+    ctx.fillStyle = fg;
+    ctx.fill();
+
+    ctx.fillStyle = '#6e7681';
+    ctx.font = '10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('交易序号 →', W / 2, H - 4);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>年度交易明细</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: #0d1117; color: #e1e4e8; min-height: 100vh; }
+
+.header { display: flex; align-items: center; gap: 16px; padding: 16px 24px; border-bottom: 1px solid #21262d; background: #161b22; }
+.header h1 { font-size: 20px; }
+.back-link { color: #58a6ff; text-decoration: none; font-size: 14px; padding: 4px 12px; border: 1px solid #30363d; border-radius: 6px; }
+.back-link:hover { background: #21262d; }
+
+.year-nav { display: flex; gap: 4px; padding: 12px 24px; overflow-x: auto; background: #0d1117; border-bottom: 1px solid #21262d; position: sticky; top: 0; z-index: 10; }
+.year-btn { padding: 6px 14px; border: 1px solid #30363d; border-radius: 6px; background: transparent; color: #8b949e; cursor: pointer; font-size: 13px; white-space: nowrap; transition: all .15s; }
+.year-btn:hover { color: #e1e4e8; border-color: #58a6ff; }
+.year-btn.active { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+
+.container { max-width: 1200px; margin: 0 auto; padding: 20px 24px; }
+
+.empty-msg { text-align: center; padding: 60px 20px; color: #8b949e; }
+.empty-msg a { color: #58a6ff; }
+
+.metrics { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 20px; }
+.mc { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 14px; text-align: center; }
+.mc .lb { font-size: 12px; color: #8b949e; margin-bottom: 6px; }
+.mc .vl { font-size: 22px; font-weight: 700; }
+.mc .vl.pos { color: #3fb950; }
+.mc .vl.neg { color: #f85149; }
+.mc .vl.neu { color: #e1e4e8; }
+
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { color: #8b949e; font-weight: 500; padding: 8px 12px; text-align: left; border-bottom: 2px solid #30363d; position: sticky; top: 48px; background: #0d1117; cursor: pointer; user-select: none; }
+th:hover { color: #58a6ff; }
+th .arrow { margin-left: 4px; font-size: 10px; }
+td { padding: 6px 12px; border-bottom: 1px solid #21262d; }
+tr:hover td { background: #161b22; }
+
+.pos { color: #3fb950; }
+.neg { color: #f85149; }
+
+.hist { margin-top: 20px; background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 16px; }
+.hist h3 { font-size: 14px; color: #8b949e; margin-bottom: 12px; }
+.bars { display: flex; align-items: flex-end; gap: 2px; height: 100px; }
+.bar { flex: 1; border-radius: 2px 2px 0 0; min-width: 3px; }
+.bar.pos { background: #238636; }
+.bar.neg { background: #da3633; }
+.bar-labels { display: flex; justify-content: space-between; font-size: 11px; color: #8b949e; margin-top: 4px; }
+
+.summary-line { display: flex; gap: 16px; align-items: center; padding: 8px 0; font-size: 13px; color: #8b949e; }
+.summary-line span { color: #e1e4e8; }
+</style>
+</head>
+<body>
+
+<div class="header">
+    <a href="/" class="back-link">&larr; 返回回测主页</a>
+    <h1>年度交易明细</h1>
+</div>
+<div id="yearNav" class="year-nav"></div>
+<div class="container" id="content">
+    <div class="empty-msg">
+        暂无数据。请先在 <a href="/">回测主页</a> 运行回测。
+    </div>
+</div>
+
+<script>
+var allTrades = {};
+var currentYear = '';
+var sortCol = 0;
+var sortAsc = true;
+
+window.onload = function() {
+    var raw = sessionStorage.getItem('backtestData');
+    if (!raw) return;
+    try {
+        var data = JSON.parse(raw);
+        if (!data.yearResults) return;
+        data.yearResults.forEach(function(y) {
+            allTrades[y.year] = y.trades || [];
+        });
+        var years = Object.keys(allTrades).sort((a,b) => b - a);
+        renderNav(years);
+        if (years.length > 0) showYear(years[0]);
+    } catch(e) { console.error(e); }
+};
+
+function renderNav(years) {
+    var nav = document.getElementById('yearNav');
+    var html = '';
+    years.forEach(function(y) {
+        html += '<button class="year-btn" data-year="' + y + '" onclick="showYear(\'' + y + '\')">' + y + '</button>';
+    });
+    nav.innerHTML = html;
+}
+
+function showYear(year) {
+    currentYear = year;
+    sortCol = 0;
+    sortAsc = true;
+    var btns = document.querySelectorAll('.year-btn');
+    btns.forEach(function(b) {
+        b.classList.toggle('active', b.dataset.year === year);
+    });
+
+    var trades = allTrades[year] || [];
+    var cont = document.getElementById('content');
+
+    var rets = trades.map(t => t.ret);
+    var n = rets.length;
+    if (n === 0) {
+        cont.innerHTML = '<div class="empty-msg">该年度无交易记录</div>';
+        return;
+    }
+    var w = rets.filter(r => r > 0).length;
+    var l = n - w;
+    var winRate = w / n;
+    var avg = rets.reduce((a,b) => a + b, 0) / n;
+    var cum = Math.pow(1 + avg, n) - 1;
+    var best = Math.max.apply(null, rets);
+    var worst = Math.min.apply(null, rets);
+
+    var html = '';
+
+    // Metrics
+    html += '<div class="metrics">';
+    html += mc('交易次数', n, 'neu');
+    html += mc('胜率', (winRate*100).toFixed(1) + '%', winRate >= 0.5 ? 'pos' : 'neg');
+    html += mc('累计收益', fmt(cum), cum >= 0 ? 'pos' : 'neg');
+    html += mc('均收益/笔', fmt(avg), avg >= 0 ? 'pos' : 'neg');
+    html += mc('最高单笔', fmt(best), 'pos');
+    html += mc('最低单笔', fmt(worst), 'neg');
+    html += '</div>';
+
+    // Summary line
+    html += '<div class="summary-line">胜 <span class="pos">' + w + '</span> 笔 / 负 <span class="neg">' + l + '</span> 笔</div>';
+
+    // Histogram
+    html += '<div class="hist"><h3>收益分布</h3>';
+    html += buildHist(rets);
+    html += '</div>';
+
+    // Trade table
+    html += '<table id="tradeTable"><thead><tr>';
+    var headers = ['#', '买入日期', '股票', '买入价(收盘)', '卖出价', '原始收益', '成本', '净收益', '退出原因', '条件验证'];
+    headers.forEach(function(h, i) {
+        html += '<th onclick="sortTable(' + i + ')">' + h + '<span class="arrow" id="arrow' + i + '"></span></th>';
+    });
+    html += '</tr></thead><tbody id="tbody"></tbody></table>';
+
+    cont.innerHTML = html;
+    renderRows(trades);
+}
+
+function renderRows(trades) {
+    var tbody = document.getElementById('tbody');
+    var html = '';
+    trades.forEach(function(t, i) {
+        var tc = t.ret >= 0 ? 'pos' : 'neg';
+        var rc = t.rawRet >= 0 ? 'pos' : 'neg';
+        var icon = t.ret >= 0 ? '盈' : '亏';
+        var vhtml = '';
+        if (t.verify) {
+            var parts = [];
+            for (var k in t.verify) {
+                var v = t.verify[k];
+                if (k === 'bull' || k === 'yang_line' || k === 'macd_golden' || k === 'triple_ma' || k === 'is_limit_up') {
+                    parts.push(k + ':' + (v ? '<span style="color:#3fb950">✔</span>' : '<span style="color:#f85149">✘</span>'));
+                } else {
+                    parts.push(k + ':' + v);
+                }
+            }
+            vhtml = '<div style="font-size:11px;color:#8b949e;line-height:1.5;">' + parts.join(' | ') + '</div>';
+        }
+        html += '<tr><td>' + (i+1) + '</td><td>' + t.date + '</td><td>' + t.symbol + ' ' + (t.name || '') + '</td>';
+        html += '<td>' + t.buyPrice.toFixed(2) + '</td>';
+        html += '<td>' + t.sellPrice.toFixed(2) + '</td>';
+        html += '<td class="' + rc + '">' + (t.rawRet * 100).toFixed(2) + '%</td>';
+        html += '<td>' + (t.cost * 100).toFixed(2) + '%</td>';
+        html += '<td class="' + tc + '">' + (t.ret * 100).toFixed(2) + '%</td>';
+        html += '<td>' + (t.exitReason || '到期') + '</td>';
+        html += '<td>' + vhtml + '</td></tr>';
+    });
+    tbody.innerHTML = html;
+}
+
+function sortTable(col) {
+    var trades = allTrades[currentYear] || [];
+    if (sortCol === col) { sortAsc = !sortAsc; }
+    else { sortCol = col; sortAsc = true; }
+
+    // Clear arrows
+    document.querySelectorAll('.arrow').forEach(function(a) { a.textContent = ''; });
+    document.getElementById('arrow' + col).textContent = sortAsc ? '▲' : '▼';
+
+    trades.sort(function(a, b) {
+        var va, vb;
+        if (col === 0) { va = 0; vb = 0; }
+        else if (col === 1) { va = a.date; vb = b.date; }
+        else if (col === 2) { va = a.symbol; vb = b.symbol; }
+        else if (col === 3) { va = a.buyPrice; vb = b.buyPrice; }
+        else if (col === 4) { va = a.sellPrice; vb = b.sellPrice; }
+        else if (col === 5) { va = a.rawRet; vb = b.rawRet; }
+        else if (col === 6) { va = a.cost; vb = b.cost; }
+        else if (col === 7) { va = a.ret; vb = b.ret; }
+        else if (col === 8) { va = t.exitReason || ''; vb = t.exitReason || ''; }
+        else { va = 0; vb = 0; }
+        return va < vb ? (sortAsc ? -1 : 1) : (va > vb ? (sortAsc ? 1 : -1) : 0);
+    });
+
+    renderRows(trades);
+}
+
+function buildHist(rets) {
+    var min = Math.min.apply(null, rets);
+    var max = Math.max.apply(null, rets);
+    var n = 40;
+    var step = (max - min) / n || 0.01;
+    var bins = new Array(n).fill(0);
+    rets.forEach(function(r) {
+        var idx = Math.min(n - 1, Math.floor((r - min) / step));
+        bins[idx]++;
+    });
+    var maxBin = Math.max.apply(null, bins);
+
+    var html = '<div class="bars">';
+    bins.forEach(function(cnt, i) {
+        var h = maxBin > 0 ? (cnt / maxBin) * 90 : 0;
+        var pct = min + i * step;
+        var cls = pct >= 0 ? 'pos' : 'neg';
+        html += '<div class="bar ' + cls + '" style="height:' + Math.max(h, 1) + 'px;" title="' + (pct*100).toFixed(2) + '%: ' + cnt + '笔"></div>';
+    });
+    html += '</div>';
+    html += '<div class="bar-labels"><span>' + (min*100).toFixed(2) + '%</span><span>0%</span><span>' + (max*100).toFixed(2) + '%</span></div>';
+    return html;
+}
+
+function mc(label, value, cls) {
+    return '<div class="mc"><div class="lb">' + label + '</div><div class="vl ' + cls + '">' + value + '</div></div>';
+}
+
+function fmt(v) {
+    var p = (v * 100).toFixed(2);
+    return (v >= 0 ? '+' : '') + p + '%';
+}
+</script>
+</body>
+</html>

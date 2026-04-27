@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>跳空缩量十字星策略回测</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: #0d1117; color: #e1e4e8; min-height: 100vh; }
+
+.header { display: flex; align-items: center; gap: 16px; padding: 16px 24px; border-bottom: 1px solid #21262d; background: #161b22; }
+.header h1 { font-size: 20px; color: #58a6ff; }
+.back-link { color: #58a6ff; text-decoration: none; font-size: 14px; padding: 4px 12px; border: 1px solid #30363d; border-radius: 6px; transition: all .15s; }
+.back-link:hover { background: #21262d; }
+
+.container { max-width: 1200px; margin: 0 auto; padding: 20px 24px; }
+
+/* Strategy description */
+.strategy-desc { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 20px; margin-bottom: 20px; }
+.strategy-desc h2 { font-size: 16px; color: #c9d1d9; margin-bottom: 12px; }
+.condition-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.condition-box { background: #0d1117; border: 1px solid #30363d; border-radius: 6px; padding: 14px; }
+.condition-box h3 { font-size: 13px; color: #58a6ff; margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid #21262d; }
+.condition-item { margin-bottom: 10px; }
+.condition-item .label { font-size: 12px; color: #8b949e; margin-bottom: 3px; }
+.condition-item .formula { font-family: Consolas, monospace; font-size: 12px; color: #79c0ff; background: #0d1117; padding: 4px 8px; border-radius: 4px; }
+.condition-item .desc { font-size: 11px; color: #484f58; margin-top: 2px; }
+
+/* Params */
+.param-box { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 16px; margin-bottom: 20px; }
+.param-box h3 { font-size: 14px; color: #c9d1d9; margin-bottom: 12px; }
+.param-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 14px; }
+.param-field label { display: block; font-size: 12px; color: #8b949e; margin-bottom: 4px; }
+.param-field input, .param-field select { width: 100%; background: #0d1117; border: 1px solid #30363d; color: #c9d1d9; padding: 7px 10px; border-radius: 5px; font-size: 13px; }
+.param-field input:focus, .param-field select:focus { outline: none; border-color: #58a6ff; }
+.run-btn { padding: 10px 28px; background: #238636; color: #fff; border: none; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.run-btn:hover { background: #2ea043; }
+.run-btn:disabled { background: #30363d; cursor: not-allowed; opacity: .6; }
+
+/* Metrics */
+.metrics { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 20px; }
+.mc { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 14px; text-align: center; }
+.mc .lb { font-size: 12px; color: #8b949e; margin-bottom: 6px; }
+.mc .vl { font-size: 22px; font-weight: 700; }
+.mc .vl.pos { color: #f85149; }
+.mc .vl.neg { color: #3fb950; }
+.mc .vl.neu { color: #e1e4e8; }
+.mc .vl.b { color: #58a6ff; }
+
+/* Chart */
+.chart-box { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 16px; margin-bottom: 20px; }
+.chart-box h3 { font-size: 14px; color: #c9d1d9; margin-bottom: 12px; }
+canvas { width: 100%; height: 240px; display: block; }
+
+/* Year table */
+.tbl-box { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 16px; margin-bottom: 20px; }
+.tbl-box h3 { font-size: 14px; color: #c9d1d9; margin-bottom: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { color: #8b949e; font-weight: 500; padding: 8px 10px; text-align: left; border-bottom: 2px solid #30363d; }
+td { padding: 6px 10px; border-bottom: 1px solid #21262d; }
+tr:hover td { background: #161b22; }
+.pos { color: #f85149; }
+.neg { color: #3fb950; }
+
+/* Loading */
+.loading { display: none; text-align: center; padding: 50px; color: #8b949e; }
+.loading.on { display: block; }
+.spinner { display: inline-block; width: 28px; height: 28px; border: 3px solid #30363d; border-top-color: #58a6ff; border-radius: 50%; animation: sp .7s linear infinite; margin-bottom: 8px; }
+@keyframes sp { to { transform: rotate(360deg); } }
+
+/* Results area */
+#results { display: none; }
+#results.on { display: block; }
+
+/* Trade detail toggle */
+.year-toggle { cursor: pointer; color: #58a6ff; }
+.year-detail { display: none; margin-top: 8px; }
+.year-detail.open { display: block; }
+
+/* Histogram */
+.hist { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 16px; margin-bottom: 20px; }
+.hist h3 { font-size: 14px; color: #c9d1d9; margin-bottom: 12px; }
+.bars { display: flex; align-items: flex-end; gap: 2px; height: 100px; }
+.bar { flex: 1; border-radius: 2px 2px 0 0; min-width: 3px; }
+.bar.pos { background: #da3633; }
+.bar.neg { background: #238636; }
+.bar-labels { display: flex; justify-content: space-between; font-size: 11px; color: #8b949e; margin-top: 4px; }
+
+/* Year nav for trade details */
+.year-nav { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 12px; }
+.year-btn { padding: 4px 10px; border: 1px solid #30363d; border-radius: 4px; background: transparent; color: #8b949e; cursor: pointer; font-size: 12px; transition: all .15s; }
+.year-btn:hover { color: #e1e4e8; border-color: #58a6ff; }
+.year-btn.active { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+</style>
+</head>
+<body>
+
+<div class="header">
+    <a href="/" class="back-link">&larr; 返回回测主页</a>
+    <h1>跳空缩量十字星策略回测</h1>
+</div>
+
+<div class="container">
+
+    <!-- Strategy Description -->
+    <div class="strategy-desc">
+        <h2>策略逻辑</h2>
+        <div class="condition-grid">
+            <div class="condition-box">
+                <h3>开仓条件（三个条件同时满足）</h3>
+                <div class="condition-item">
+                    <div class="label">1. 跳空高开</div>
+                    <div class="formula">(今日开盘价 - 昨日收盘价) / 昨日收盘价 &ge; 阈值</div>
+                    <div class="desc">当日开盘价相对前一日收盘价有明显跳空，表明多方强势介入</div>
+                </div>
+                <div class="condition-item">
+                    <div class="label">2. 缩量</div>
+                    <div class="formula">当日成交量 &lt; 过去5日平均成交量 &times; 缩量系数</div>
+                    <div class="desc">跳空当天成交量显著萎缩，说明抛压轻、持仓者惜售，筹码锁定良好</div>
+                </div>
+                <div class="condition-item">
+                    <div class="label">3. 十字星</div>
+                    <div class="formula">|收盘价 - 开盘价| / 开盘价 &lt; 实体阈值</div>
+                    <div class="desc">K线实体极小，表明多空力量均衡，跳空后进入短暂的整理蓄势状态</div>
+                </div>
+                <div class="condition-item">
+                    <div class="label">开仓动作</div>
+                    <div class="formula">收盘价买入</div>
+                    <div class="desc">满足上述三个条件的当日，以收盘价买入</div>
+                </div>
+            </div>
+            <div class="condition-box">
+                <h3>平仓条件</h3>
+                <div class="condition-item">
+                    <div class="label">T+1 次日开盘卖出</div>
+                    <div class="formula">卖出价 = 次日开盘价</div>
+                    <div class="desc">持股1天，次日开盘价自动卖出</div>
+                </div>
+                <div class="condition-item">
+                    <div class="label">成本扣除</div>
+                    <div class="formula">净收益 = (卖出价 - 买入价) / 买入价 - 0.11%</div>
+                    <div class="desc">佣金万3×2 + 印花税万5 = 0.11%</div>
+                </div>
+                <div class="condition-item">
+                    <div class="label">排序方法</div>
+                    <div class="formula">满足条件的股票按排序指标排名，每日取前N只</div>
+                    <div class="desc">可选择按10日涨幅/5日涨幅/当日涨幅等排序</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Parameters -->
+    <div class="param-box">
+        <h3>参数设置</h3>
+        <div class="param-grid">
+            <div class="param-field">
+                <label>跳空高开阈值（%）</label>
+                <input type="number" id="gapThreshold" value="2" min="0.5" max="5" step="0.1">
+            </div>
+            <div class="param-field">
+                <label>缩量系数（&lt; 5日均量×）</label>
+                <input type="number" id="volShrink" value="0.5" min="0.1" max="1.0" step="0.05">
+            </div>
+            <div class="param-field">
+                <label>十字星实体阈值（%）</label>
+                <input type="number" id="dojiThreshold" value="0.5" min="0.1" max="2.0" step="0.1">
+            </div>
+            <div class="param-field">
+                <label>排序方法</label>
+                <select id="rankMethod">
+                    <option value="ret_10">10日涨幅</option>
+                    <option value="ret_5">5日涨幅</option>
+                    <option value="ret_20">20日涨幅</option>
+                    <option value="daily_gain">当日涨幅</option>
+                    <option value="volume_ratio">放量倍数</option>
+                </select>
+            </div>
+            <div class="param-field">
+                <label>每日最多买入（支）</label>
+                <select id="maxPerDay">
+                    <option value="1">1</option>
+                    <option value="2" selected>2</option>
+                    <option value="3">3</option>
+                    <option value="5">5</option>
+                </select>
+            </div>
+            <div class="param-field">
+                <label>股票数量</label>
+                <select id="nStocks">
+                    <option value="50">50只</option>
+                    <option value="100" selected>100只</option>
+                    <option value="119">119只（全部）</option>
+                </select>
+            </div>
+        </div>
+        <button class="run-btn" id="runBtn" onclick="runBacktest()">运行回测</button>
+    </div>
+
+    <!-- Results -->
+    <div id="loading" class="loading">
+        <div class="spinner"></div>
+        <div>回测计算中，请稍候...</div>
+    </div>
+    <div id="results"></div>
+</div>
+
+<script>
+var currentResult = null;
+
+function runBacktest() {
+    var btn = document.getElementById('runBtn');
+    btn.disabled = true;
+    btn.textContent = '回测中...';
+    document.getElementById('results').className = '';
+    document.getElementById('loading').className = 'loading on';
+
+    var gapThr = parseFloat(document.getElementById('gapThreshold').value);
+    var volShrink = parseFloat(document.getElementById('volShrink').value);
+    var dojiThr = parseFloat(document.getElementById('dojiThreshold').value);
+    var rank = document.getElementById('rankMethod').value;
+    var mpd = parseInt(document.getElementById('maxPerDay').value);
+    var ns = parseInt(document.getElementById('nStocks').value);
+
+    var conditions = [
+        { id: 'gap_up_2pct', enabled: true, value: gapThr },
+        { id: 'volume_shrink', enabled: true, value: volShrink },
+        { id: 'doji', enabled: true, value: dojiThr },
+    ];
+
+    fetch('/api/backtest', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            conditions: conditions,
+            rankMethod: rank,
+            maxPerDay: mpd,
+            nStocks: ns,
+            holdDays: 1,
+            stopLoss: -1,
+            takeProfit: -1,
+        })
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+        if (d.error) {
+            document.getElementById('results').innerHTML = '<div style="background:#1c1315;border:1px solid #f8514940;border-radius:8px;padding:16px;color:#f85149;text-align:center;">回测出错：' + d.error + '</div>';
+            document.getElementById('results').className = 'on';
+            return;
+        }
+        currentResult = d;
+        renderResults(d, gapThr, volShrink, dojiThr);
+    })
+    .catch(function(e) {
+        document.getElementById('results').innerHTML = '<div style="background:#1c1315;border:1px solid #f8514940;border-radius:8px;padding:16px;color:#f85149;text-align:center;">请求失败：' + e.message + '</div>';
+        document.getElementById('results').className = 'on';
+    })
+    .finally(function() {
+        btn.disabled = false;
+        btn.textContent = '运行回测';
+        document.getElementById('loading').className = 'loading';
+    });
+}
+
+function renderResults(d, gapThr, volShrink, dojiThr) {
+    var html = '';
+
+    // Metrics
+    html += '<div class="metrics">';
+    html += mc('胜率', (d.winRate * 100).toFixed(1) + '%', d.winRate >= 0.5 ? 'pos' : 'neg');
+    html += mc('总交易', d.n + ' 笔', 'b');
+    html += mc('盈利/亏损', d.wins + ' / ' + d.losses, 'pos');
+    html += mc('每笔均收益', fmt(d.avg), d.avg >= 0 ? 'pos' : 'neg');
+    html += mc('年化收益', fmt(d.ann), d.ann >= 0 ? 'pos' : 'neg');
+    html += mc('夏普比率', d.sharpe.toFixed(2), d.sharpe > 1 ? 'pos' : 'neg');
+    html += mc('盈亏比', d.pf >= 999 ? '∞' : d.pf.toFixed(2), d.pf >= 1.5 ? 'pos' : 'neg');
+    html += mc('日均候选', d.avgPool.toFixed(1) + ' 支', 'b');
+    html += mc('信号天数', d.daysWithSignals + ' 天', 'neu');
+    html += mc('最多候选/日', d.maxPool + ' 支', 'b');
+    html += mc('20年累计', fmt(d.cum), d.cum >= 0 ? 'pos' : 'neg');
+    html += mc('每笔成本', (d.cost * 100).toFixed(2) + '%', 'neu');
+    html += '</div>';
+
+    // Strategy summary strip
+    html += '<div style="display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap;">';
+    html += '<div style="flex:1;min-width:200px;background:#161b22;border:1px solid #30363d;border-radius:8px;padding:12px;">';
+    html += '<div style="font-size:11px;color:#8b949e;margin-bottom:4px;">策略配置</div>';
+    html += '<div style="font-size:13px;color:#c9d1d9;line-height:1.6;">';
+    html += '跳空高开 &ge; <span style="color:#58a6ff">' + gapThr + '%</span><br>';
+    html += '缩量 &lt; 5日均量 &times; <span style="color:#58a6ff">' + volShrink + '</span><br>';
+    html += '十字星实体 &lt; <span style="color:#58a6ff">' + dojiThr + '%</span><br>';
+    html += '排序: ' + rankLabel(d.rankMethod || 'ret_10') + ' | 每日最多: <span style="color:#58a6ff">' + (d.maxPerDay || 2) + '</span>支';
+    html += '</div></div>';
+
+    html += '<div style="flex:1;min-width:200px;background:#161b22;border:1px solid #30363d;border-radius:8px;padding:12px;">';
+    html += '<div style="font-size:11px;color:#8b949e;margin-bottom:4px;">年均表现</div>';
+    html += '<div style="font-size:13px;color:#c9d1d9;line-height:1.6;">';
+    var totalYears = d.yearResults.length;
+    html += '总年数: ' + totalYears + '<br>';
+    html += '有交易年数: ' + d.daysWithSignals + '<br>';
+    html += '平均每年: ' + (d.n / Math.max(totalYears, 1)).toFixed(1) + ' 笔';
+    html += '</div></div>';
+    html += '</div>';
+
+    // Chart
+    html += '<div class="chart-box"><h3>累计收益曲线</h3>';
+    html += '<canvas id="eqChart" height="240"></canvas></div>';
+
+    // Histogram
+    html += '<div class="hist"><h3>收益分布直方图</h3>';
+    var allRets = [];
+    d.yearResults.forEach(function(y) { y.trades.forEach(function(t) { allRets.push(t.ret); }); });
+    html += buildHist(allRets);
+    html += '</div>';
+
+    // Yearly table
+    html += '<div class="tbl-box"><h3>逐年度表现</h3>';
+    html += '<table><thead><tr><th>年份</th><th>交易</th><th>胜率</th><th>均收益/笔</th><th>累计收益</th><th>明细</th></tr></thead><tbody>';
+    d.yearResults.forEach(function(y, idx) {
+        var c = y.cum >= 0 ? '#f85149' : '#3fb950';
+        var wr = (y.winRate * 100).toFixed(1);
+        html += '<tr>';
+        html += '<td style="font-weight:600;">' + y.year + '</td>';
+        html += '<td>' + y.n + '</td>';
+        html += '<td style="color:' + c + '">' + wr + '%</td>';
+        html += '<td style="color:' + c + '">' + fmt(y.avg) + '</td>';
+        html += '<td style="color:' + c + '">' + fmt(y.cum) + '</td>';
+        html += '<td><span class="year-toggle" onclick="toggleYearDetail(' + idx + ')">[+]</span></td>';
+        html += '</tr>';
+    });
+    html += '</tbody></table>';
+
+    // Year detail sections
+    d.yearResults.forEach(function(y, idx) {
+        html += '<div id="yrDetail' + idx + '" class="year-detail">';
+        html += '<table><thead><tr><th>#</th><th>买入日期</th><th>股票</th><th>买入价</th><th>卖出价</th><th>原始收益</th><th>净收益</th><th>条件验证</th></tr></thead><tbody>';
+        if (y.trades && y.trades.length > 0) {
+            y.trades.forEach(function(t, ti) {
+                var tc = t.ret >= 0 ? '#f85149' : '#3fb950';
+                var rc = t.rawRet >= 0 ? '#f85149' : '#3fb950';
+                var vhtml = '';
+                if (t.verify) {
+                    var parts = [];
+                    if (t.verify.gap_up !== undefined) {
+                        var gc = t.verify.gap_up >= (t.verify.gap_threshold || 2) ? '#f85149' : '#3fb950';
+                        parts.push('跳空:<span style="color:' + gc + '">' + t.verify.gap_up + '%</span>');
+                    }
+                    if (t.verify.volume_ratio !== undefined) {
+                        var vc = t.verify.volume_ratio < (t.verify.volume_threshold || 0.5) ? '#3fb950' : '#f85149';
+                        parts.push('量比:<span style="color:' + vc + '">' + t.verify.volume_ratio + '</span>');
+                    }
+                    if (t.verify.doji_body !== undefined) {
+                        var dc = t.verify.doji_body < (t.verify.doji_threshold || 0.5) ? '#3fb950' : '#f85149';
+                        parts.push('实体:<span style="color:' + dc + '">' + t.verify.doji_body + '%</span>');
+                    }
+                    vhtml = '<div style="font-size:11px;color:#8b949e;line-height:1.5;">' + parts.join(' | ') + '</div>';
+                }
+                html += '<tr><td>' + (ti+1) + '</td><td>' + t.date + '</td><td>' + t.symbol + '</td>';
+                html += '<td>' + t.buyPrice.toFixed(2) + '</td>';
+                html += '<td>' + t.sellPrice.toFixed(2) + '</td>';
+                html += '<td style="color:' + rc + '">' + (t.rawRet * 100).toFixed(2) + '%</td>';
+                html += '<td style="color:' + tc + '">' + (t.ret * 100).toFixed(2) + '%</td>';
+                html += '<td>' + vhtml + '</td></tr>';
+            });
+        }
+        html += '</tbody></table></div>';
+    });
+    html += '</div>';
+
+    var el = document.getElementById('results');
+    el.innerHTML = html;
+    el.className = 'on';
+
+    // Draw chart
+    setTimeout(function() { drawChart(d.equityCurve); }, 50);
+}
+
+function mc(label, value, cls) {
+    return '<div class="mc"><div class="lb">' + label + '</div><div class="vl ' + cls + '">' + value + '</div></div>';
+}
+
+function fmt(n) {
+    return (n >= 0 ? '+' : '') + (n * 100).toFixed(2) + '%';
+}
+
+function rankLabel(v) {
+    var map = { ret_10: '10日涨幅', ret_5: '5日涨幅', ret_20: '20日涨幅', daily_gain: '当日涨幅', volume_ratio: '放量倍数' };
+    return map[v] || v;
+}
+
+function toggleYearDetail(idx) {
+    var el = document.getElementById('yrDetail' + idx);
+    if (!el) return;
+    if (el.className === 'year-detail') {
+        el.className = 'year-detail open';
+        // Update toggle text
+        var tables = el.previousElementSibling.tBodies[0].rows;
+        if (tables[idx]) tables[idx].cells[5].textContent = '[-]';
+    } else {
+        el.className = 'year-detail';
+        var tables = el.previousElementSibling.tBodies[0].rows;
+        if (tables[idx]) tables[idx].cells[5].textContent = '[+]';
+    }
+}
+
+function buildHist(rets) {
+    if (rets.length === 0) return '<div style="color:#8b949e;padding:20px;text-align:center;">无数据</div>';
+    var min = Math.min.apply(null, rets);
+    var max = Math.max.apply(null, rets);
+    var n = 40;
+    var step = (max - min) / n || 0.001;
+    var bins = new Array(n).fill(0);
+    rets.forEach(function(r) {
+        var idx = Math.min(n - 1, Math.floor((r - min) / step));
+        bins[idx]++;
+    });
+    var maxBin = Math.max.apply(null, bins);
+
+    var html = '<div class="bars">';
+    bins.forEach(function(cnt, i) {
+        var h = maxBin > 0 ? (cnt / maxBin) * 90 : 0;
+        var pct = min + i * step;
+        var cls = pct >= 0 ? 'pos' : 'neg';
+        html += '<div class="bar ' + cls + '" style="height:' + Math.max(h, 1) + 'px;" title="' + (pct*100).toFixed(2) + '%: ' + cnt + '笔"></div>';
+    });
+    html += '</div>';
+    html += '<div class="bar-labels"><span>' + (min*100).toFixed(2) + '%</span><span>0%</span><span>' + (max*100).toFixed(2) + '%</span></div>';
+    return html;
+}
+
+function drawChart(data) {
+    var canvas = document.getElementById('eqChart');
+    if (!canvas) return;
+    var ctx = canvas.getContext('2d');
+    var rect = canvas.parentElement.getBoundingClientRect();
+    var W = rect.width - 32;
+    var H = 240;
+    canvas.width = W * 2;
+    canvas.height = H * 2;
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.scale(2, 2);
+    ctx.clearRect(0, 0, W, H);
+
+    if (!data || data.length < 2) return;
+
+    var pad = { t: 8, r: 15, b: 25, l: 55 };
+    var cW = W - pad.l - pad.r;
+    var cH = H - pad.t - pad.b;
+
+    var vals = data.map(function(d) { return d.equity; });
+    var minV = Math.min(0, Math.min.apply(null, vals));
+    var maxV = Math.max.apply(null, vals);
+    var range = maxV - minV || 1;
+
+    var x = function(i) { return pad.l + (i / (data.length - 1)) * cW; };
+    var y = function(v) { return pad.t + (1 - (v - minV) / range) * cH; };
+
+    // Grid
+    ctx.strokeStyle = '#21262d';
+    ctx.lineWidth = 0.5;
+    for (var i = 0; i <= 4; i++) {
+        var gy = pad.t + (i / 4) * cH;
+        ctx.beginPath(); ctx.moveTo(pad.l, gy); ctx.lineTo(W - pad.r, gy); ctx.stroke();
+        var val = maxV - (i / 4) * range;
+        ctx.fillStyle = '#6e7681';
+        ctx.font = '10px sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText((val * 100).toFixed(0) + '%', pad.l - 4, gy + 3);
+    }
+
+    // Zero line
+    if (minV < 0 && maxV > 0) {
+        ctx.strokeStyle = '#484f58';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(pad.l, y(0)); ctx.lineTo(W - pad.r, y(0)); ctx.stroke();
+    }
+
+    // Line
+    var gradient = ctx.createLinearGradient(0, pad.t, 0, pad.t + cH);
+    gradient.addColorStop(0, '#f85149');
+    gradient.addColorStop(1, '#3fb950');
+    ctx.strokeStyle = gradient;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (var j = 0; j < data.length; j++) {
+        if (j === 0) ctx.moveTo(x(j), y(data[j].equity));
+        else ctx.lineTo(x(j), y(data[j].equity));
+    }
+    ctx.stroke();
+
+    // Fill
+    ctx.beginPath();
+    ctx.moveTo(x(0), y(0));
+    for (var k = 0; k < data.length; k++) ctx.lineTo(x(k), y(data[k].equity));
+    ctx.lineTo(x(data.length - 1), y(0));
+    ctx.closePath();
+    var fg = ctx.createLinearGradient(0, pad.t, 0, pad.t + cH);
+    if (vals[vals.length - 1] >= 0) {
+        fg.addColorStop(0, 'rgba(248,81,73,0.12)');
+        fg.addColorStop(1, 'rgba(248,81,73,0)');
+    } else {
+        fg.addColorStop(0, 'rgba(63,185,80,0)');
+        fg.addColorStop(1, 'rgba(63,185,80,0.12)');
+    }
+    ctx.fillStyle = fg;
+    ctx.fill();
+
+    ctx.fillStyle = '#6e7681';
+    ctx.font = '10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('交易序号 →', W / 2, H - 4);
+}
+</script>
+</body>
+</html>

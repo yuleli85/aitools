@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A股 T+1 选股回测</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: #0d1117; color: #e1e4e8; min-height: 100vh; }
+
+.header { background: #161b22; border-bottom: 1px solid #30363d; padding: 14px 24px; display: flex; align-items: center; gap: 12px; }
+.header h1 { font-size: 17px; font-weight: 600; color: #58a6ff; }
+.header span { color: #8b949e; font-size: 12px; }
+.yl-link a { color: #58a6ff; text-decoration: none; font-size: 13px; padding: 5px 14px; border: 1px solid #30363d; border-radius: 6px; transition: all .15s; }
+.yl-link a:hover { background: #21262d; border-color: #58a6ff; }
+
+.layout { display: flex; height: calc(100vh - 49px); }
+
+/* Sidebar */
+.sidebar { width: 360px; min-width: 360px; background: #161b22; border-right: 1px solid #30363d; overflow-y: auto; padding: 14px; }
+.sidebar::-webkit-scrollbar { width: 5px; }
+.sidebar::-webkit-scrollbar-thumb { background: #30363d; border-radius: 3px; }
+
+.section-title { font-size: 11px; font-weight: 700; color: #8b949e; letter-spacing: 1.5px; margin: 18px 0 8px; padding-bottom: 5px; border-bottom: 1px solid #21262d; }
+.section-title:first-child { margin-top: 0; }
+
+/* Condition card */
+.cond { background: #0d1117; border: 1px solid #30363d; border-radius: 6px; padding: 10px 12px; margin-bottom: 6px; }
+.cond-head { display: flex; align-items: center; justify-content: space-between; }
+.cond-name { font-size: 13px; font-weight: 500; color: #c9d1d9; flex: 1; }
+.cond-desc { font-size: 11px; color: #484f58; margin-top: 3px; }
+.cond-params { display: none; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.cond-params.show { display: flex; }
+.cond-params input[type="number"] { width: 65px; background: #0d1117; border: 1px solid #30363d; color: #c9d1d9; padding: 4px 6px; border-radius: 4px; font-size: 12px; }
+.cond-params input[type="number"]:focus { outline: none; border-color: #58a6ff; }
+.cond-params label, .cond-params span { font-size: 11px; color: #8b949e; }
+
+/* Toggle switch */
+.sw { position: relative; width: 32px; height: 18px; cursor: pointer; flex-shrink: 0; }
+.sw input { opacity: 0; width: 0; height: 0; }
+.sw .sl { position: absolute; inset: 0; background: #30363d; border-radius: 18px; transition: .2s; }
+.sw .sl::before { content: ''; position: absolute; width: 12px; height: 12px; left: 3px; bottom: 3px; background: #8b949e; border-radius: 50%; transition: .2s; }
+.sw input:checked + .sl { background: #238636; }
+.sw input:checked + .sl::before { transform: translateX(14px); background: #fff; }
+
+.cond.off { opacity: .35; }
+.cond.off .cond-params { display: none !important; }
+
+/* Select */
+.sel-group { margin-bottom: 10px; }
+.sel-group label { display: block; font-size: 11px; color: #8b949e; margin-bottom: 3px; }
+.sel-group select { width: 100%; background: #0d1117; border: 1px solid #30363d; color: #c9d1d9; padding: 7px 10px; border-radius: 5px; font-size: 13px; }
+
+.run-btn { width: 100%; padding: 11px; background: #238636; color: #fff; border: none; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; margin-top: 14px; }
+.run-btn:hover { background: #2ea043; }
+.run-btn:disabled { background: #30363d; cursor: not-allowed; opacity: .6; }
+
+/* Main */
+.main { flex: 1; overflow-y: auto; padding: 18px 22px; }
+
+.welcome { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; text-align: center; color: #8b949e; }
+.welcome h2 { font-size: 18px; color: #c9d1d9; margin-bottom: 6px; }
+.welcome p { font-size: 13px; max-width: 380px; line-height: 1.6; }
+
+.loading { display: none; text-align: center; padding: 50px; color: #8b949e; }
+.loading.on { display: block; }
+.spinner { display: inline-block; width: 28px; height: 28px; border: 3px solid #30363d; border-top-color: #58a6ff; border-radius: 50%; animation: sp .7s linear infinite; margin-bottom: 8px; }
+@keyframes sp { to { transform: rotate(360deg); } }
+
+.results { display: none; }
+.results.on { display: block; }
+
+/* Metrics */
+.metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 16px; }
+.mc { background: #161b22; border: 1px solid #30363d; border-radius: 6px; padding: 12px; text-align: center; }
+.mc .lb { font-size: 10px; color: #8b949e; margin-bottom: 3px; }
+.mc .vl { font-size: 20px; font-weight: 700; }
+.mc .vl.g { color: #3fb950; }
+.mc .vl.r { color: #f85149; }
+.mc .vl.b { color: #58a6ff; }
+
+/* Chart */
+.chart-box { background: #161b22; border: 1px solid #30363d; border-radius: 6px; padding: 12px; margin-bottom: 16px; }
+.chart-box h3 { font-size: 13px; font-weight: 600; margin-bottom: 10px; color: #c9d1d9; }
+canvas { width: 100%; height: 220px; display: block; }
+
+/* Table */
+.tbl-box { background: #161b22; border: 1px solid #30363d; border-radius: 6px; padding: 12px; margin-bottom: 16px; }
+.tbl-box h3 { font-size: 13px; font-weight: 600; margin-bottom: 10px; color: #c9d1d9; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th { color: #8b949e; font-weight: 500; padding: 6px 10px; text-align: left; border-bottom: 1px solid #21262d; }
+td { padding: 6px 10px; border-bottom: 1px solid #21262d; color: #c9d1d9; }
+tr:hover td { background: #1c2128; }
+
+/* Formula */
+.f-box { background: #161b22; border: 1px solid #30363d; border-radius: 6px; padding: 12px; margin-bottom: 16px; }
+.f-box h3 { font-size: 13px; font-weight: 600; margin-bottom: 10px; color: #c9d1d9; }
+.f-code { background: #0d1117; border: 1px solid #30363d; border-radius: 5px; padding: 12px; font-family: Consolas, monospace; font-size: 12px; line-height: 1.7; color: #79c0ff; white-space: pre-wrap; }
+.cp-btn { margin-top: 6px; padding: 5px 14px; background: #21262d; color: #c9d1d9; border: 1px solid #30363d; border-radius: 5px; cursor: pointer; font-size: 12px; }
+.cp-btn:hover { background: #30363d; }
+
+.error-msg { background: #1c1315; border: 1px solid #f8514940; border-radius: 6px; padding: 16px; color: #f85149; text-align: center; font-size: 13px; }
+
+.footer { text-align: center; padding: 12px; color: #484f58; font-size: 11px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+    <h1>A股 T+1 选股回测</h1>
+    <span>| 当日买 · 次日卖</span>
+    <div id="yearlyLink" style="margin-left:auto;"></div>
+    <a href="gap_strategy.html" style="color:#3fb950;text-decoration:none;font-size:13px;padding:5px 14px;border:1px solid #238636;border-radius:6px;">跳空缩量十字星策略 →</a>
+    <a href="gap_breakthrough.html" style="color:#d29922;text-decoration:none;font-size:13px;padding:5px 14px;border:1px solid #9e6a03;border-radius:6px;">跳空突破策略 →</a>
+</div>
+
+<div class="layout">
+    <div class="sidebar" id="sidebar">
+        <div class="section-title">选股条件</div>
+
+        <div class="cond" data-id="bull">
+            <div class="cond-head">
+                <span class="cond-name">牛势确认（三重均线）</span>
+                <label class="sw"><input type="checkbox" checked><span class="sl"></span></label>
+            </div>
+            <div class="cond-desc">C&gt;MA20 AND MA20&gt;MA60 AND MA60&gt;MA120</div>
+        </div>
+
+        <div class="cond" data-id="prev_gain">
+            <div class="cond-head">
+                <span class="cond-name">前日涨幅 &gt;</span>
+                <label class="sw"><input type="checkbox" checked><span class="sl"></span></label>
+            </div>
+            <div class="cond-params show">
+                <input type="number" value="1.5" min="0" max="10" step="0.1">
+                <span>%</span>
+            </div>
+        </div>
+
+        <div class="cond" data-id="yang_line">
+            <div class="cond-head">
+                <span class="cond-name">阳线（收 &gt; 开）</span>
+                <label class="sw"><input type="checkbox" checked><span class="sl"></span></label>
+            </div>
+        </div>
+
+        <div class="cond" data-id="volume">
+            <div class="cond-head">
+                <span class="cond-name">放量（≥ 均量倍数）</span>
+                <label class="sw"><input type="checkbox" checked><span class="sl"></span></label>
+            </div>
+            <div class="cond-params show">
+                <input type="number" value="1.5" min="1" max="10" step="0.1">
+                <span>× 5日均量</span>
+            </div>
+        </div>
+
+        <div class="cond" data-id="close_high">
+            <div class="cond-head">
+                <span class="cond-name">收盘位置 ≥</span>
+                <label class="sw"><input type="checkbox" checked><span class="sl"></span></label>
+            </div>
+            <div class="cond-params show">
+                <span>(C-L)/(H-L)</span>
+                <input type="number" value="0.65" min="0" max="1" step="0.05">
+            </div>
+        </div>
+
+        <div class="cond" data-id="macd">
+            <div class="cond-head">
+                <span class="cond-name">MACD金叉</span>
+                <label class="sw"><input type="checkbox" checked><span class="sl"></span></label>
+            </div>
+            <div class="cond-desc">DIF&gt;DEA AND DEA&gt;0</div>
+        </div>
+
+        <div class="cond" data-id="triple_ma">
+            <div class="cond-head">
+                <span class="cond-name">三顺（MA5&gt;MA10&gt;MA20）</span>
+                <label class="sw"><input type="checkbox" checked><span class="sl"></span></label>
+            </div>
+        </div>
+
+        <div class="cond" data-id="rsi">
+            <div class="cond-head">
+                <span class="cond-name">RSI范围</span>
+                <label class="sw"><input type="checkbox"><span class="sl"></span></label>
+            </div>
+            <div class="cond-params">
+                <span>RSI(14)</span>
+                <input type="number" value="50" min="0" max="100" step="5" class="p-min">
+                <span>~</span>
+                <input type="number" value="70" min="0" max="100" step="5" class="p-max">
+            </div>
+        </div>
+
+        <div class="cond" data-id="ret_20">
+            <div class="cond-head">
+                <span class="cond-name">20日涨幅区间</span>
+                <label class="sw"><input type="checkbox"><span class="sl"></span></label>
+            </div>
+            <div class="cond-params">
+                <input type="number" value="0" min="-50" max="100" step="1" class="p-min">
+                <span>% ~</span>
+                <input type="number" value="35" min="-50" max="100" step="1" class="p-max">
+                <span>%</span>
+            </div>
+        </div>
+
+        <div class="cond" data-id="body">
+            <div class="cond-head">
+                <span class="cond-name">K线实体区间</span>
+                <label class="sw"><input type="checkbox"><span class="sl"></span></label>
+            </div>
+            <div class="cond-params">
+                <input type="number" value="0.8" min="0" max="20" step="0.1" class="p-min">
+                <span>% ~</span>
+                <input type="number" value="9" min="0" max="20" step="0.1" class="p-max">
+                <span>%</span>
+            </div>
+        </div>
+
+        <div class="cond" data-id="no_limit_up">
+            <div class="cond-head">
+                <span class="cond-name">排除涨停</span>
+                <label class="sw"><input type="checkbox" checked><span class="sl"></span></label>
+            </div>
+            <div class="cond-desc">当日涨幅 &lt; 9.5%</div>
+        </div>
+
+        <div class="section-title">进阶条件</div>
+
+        <div class="cond" data-id="rsi_above_50">
+            <div class="cond-head">
+                <span class="cond-name">RSI &gt; 50（多头区）</span>
+                <label class="sw"><input type="checkbox"><span class="sl"></span></label>
+            </div>
+        </div>
+
+        <div class="cond" data-id="above_ma20">
+            <div class="cond-head">
+                <span class="cond-name">收盘 &gt; MA20</span>
+                <label class="sw"><input type="checkbox"><span class="sl"></span></label>
+            </div>
+        </div>
+
+        <div class="cond" data-id="above_ma60">
+            <div class="cond-head">
+                <span class="cond-name">收盘 &gt; MA60</span>
+                <label class="sw"><input type="checkbox"><span class="sl"></span></label>
+            </div>
+        </div>
+
+        <div class="cond" data-id="ret5_pos">
+            <div class="cond-head">
+                <span class="cond-name">5日涨幅 &gt; 0</span>
+                <label class="sw"><input type="checkbox"><span class="sl"></span></label>
+            </div>
+        </div>
+
+        <div class="cond" data-id="ret10_pos">
+            <div class="cond-head">
+                <span class="cond-name">10日涨幅 &gt; 0</span>
+                <label class="sw"><input type="checkbox"><span class="sl"></span></label>
+            </div>
+        </div>
+
+        <div class="cond" data-id="ret20_pos">
+            <div class="cond-head">
+                <span class="cond-name">20日涨幅 &gt; 0</span>
+                <label class="sw"><input type="checkbox"><span class="sl"></span></label>
+            </div>
+        </div>
+
+        <div class="cond" data-id="ret5_range">
+            <div class="cond-head">
+                <span class="cond-name">5日涨幅区间</span>
+                <label class="sw"><input type="checkbox"><span class="sl"></span></label>
+            </div>
+            <div class="cond-params">
+                <input type="number" value="0" min="-50" max="100" step="1" class="p-min">
+                <span>% ~</span>
+                <input type="number" value="10" min="-50" max="100" step="1" class="p-max">
+                <span>%</span>
+            </div>
+        </div>
+
+        <div class="cond" data-id="ret10_range">
+            <div class="cond-head">
+                <span class="cond-name">10日涨幅区间</span>
+                <label class="sw"><input type="checkbox"><span class="sl"></span></label>
+            </div>
+            <div class="cond-params">
+                <input type="number" value="0" min="-50" max="100" step="1" class="p-min">
+                <span>% ~</span>
+                <input type="number" value="15" min="-50" max="100" step="1" class="p-max">
+                <span>%</span>
+            </div>
+        </div>
+
+        <div class="cond" data-id="prev_day_positive">
+            <div class="cond-head">
+                <span class="cond-name">前一日涨跌 &gt; 0</span>
+                <label class="sw"><input type="checkbox"><span class="sl"></span></label>
+            </div>
+            <div class="cond-desc">昨日收盘价高于前日</div>
+        </div>
+
+        <div class="section-title">执行设置</div>
+
+        <div class="sel-group">
+            <label>排序方法</label>
+            <select id="rank">
+                <option value="ret_10">10日涨幅（推荐）</option>
+                <option value="ret_5">5日涨幅</option>
+                <option value="ret_20">20日涨幅</option>
+                <option value="daily_gain">当日涨幅</option>
+                <option value="prev_gain">前日涨幅</option>
+                <option value="volume_ratio">放量倍数</option>
+                <option value="close_pos">收盘位置</option>
+                <option value="rsi">RSI</option>
+                <option value="dif">MACD-DIF</option>
+                <option value="combo_momentum">综合动量</option>
+            </select>
+        </div>
+
+        <div class="sel-group">
+            <label>每天最多买入</label>
+            <select id="mpd">
+                <option value="1">1支</option>
+                <option value="2" selected>2支</option>
+                <option value="3">3支</option>
+                <option value="5">5支</option>
+            </select>
+        </div>
+
+        <div class="sel-group">
+            <label>持股天数</label>
+            <select id="holdDays">
+                <option value="1" selected>1天（T+1，次日开盘卖）</option>
+                <option value="2">2天（第2天收盘卖，含止损/止盈）</option>
+                <option value="3">3天（第3天收盘卖，含止损/止盈）</option>
+                <option value="5">5天（第5天收盘卖，含止损/止盈）</option>
+            </select>
+        </div>
+
+        <div class="sel-group">
+            <label>止损位（%）</label>
+            <select id="stopLoss">
+                <option value="-1" selected>不设置</option>
+                <option value="5">5%</option>
+                <option value="8">8%</option>
+                <option value="10">10%</option>
+                <option value="15">15%</option>
+                <option value="20">20%</option>
+            </select>
+        </div>
+
+        <div class="sel-group">
+            <label>止盈位（%）</label>
+            <select id="takeProfit">
+                <option value="-1" selected>不设置</option>
+                <option value="10">10%</option>
+                <option value="15">15%</option>
+                <option value="20">20%</option>
+                <option value="30">30%</option>
+                <option value="50">50%</option>
+            </select>
+        </div>
+
+        <button class="run-btn" id="runBtn" onclick="run()">运行回测</button>
+    </div>
+
+    <div class="main" id="main">
+        <div class="welcome" id="welcome">
+            <h2>配置条件，开始回测</h2>
+            <p>左侧设置选股条件，点击"运行回测"查看结果。<br>数据基于A股119只股票 2005-2025年真实日线数据。</p>
+        </div>
+        <div class="loading" id="loading"><div class="spinner"></div><div>回测计算中，请稍候...</div></div>
+        <div class="results" id="results"></div>
+        <div class="footer">A股 T+1 选股回测 · 基于119只A股真实数据 (2005-2025) · 结果仅供参考</div>
+    </div>
+</div>
+
+<script>
+// 初始化toggle逻辑
+document.querySelectorAll('.cond').forEach(function(card) {
+    var cb = card.querySelector('input[type="checkbox"]');
+    var params = card.querySelector('.cond-params');
+    cb.addEventListener('change', function() {
+        card.classList.toggle('off', !cb.checked);
+        if (params) params.classList.toggle('show', cb.checked);
+    });
+    // initial state
+    if (!cb.checked) card.classList.add('off');
+});
+
+function getConditions() {
+    var cards = document.querySelectorAll('.cond');
+    var conds = [];
+    cards.forEach(function(card) {
+        var id = card.getAttribute('data-id');
+        var cb = card.querySelector('input[type="checkbox"]');
+        var enabled = cb.checked;
+        var c = { id: id, enabled: enabled };
+
+        var nums = card.querySelectorAll('.cond-params input[type="number"]');
+        if (nums.length > 0) {
+            c.value = parseFloat(nums[0].value);
+        }
+        if (nums.length >= 2) {
+            c.min = parseFloat(nums[0].value);
+            c.max = parseFloat(nums[1].value);
+        }
+        conds.push(c);
+    });
+    return conds;
+}
+
+function fmt(n) { return (n >= 0 ? '+' : '') + (n * 100).toFixed(2) + '%'; }
+
+function run() {
+    var btn = document.getElementById('runBtn');
+    btn.disabled = true;
+    btn.textContent = '回测中...';
+
+    document.getElementById('welcome').style.display = 'none';
+    document.getElementById('results').className = 'results';
+    document.getElementById('loading').className = 'loading on';
+
+    var conds = getConditions();
+    var rank = document.getElementById('rank').value;
+    var mpd = parseInt(document.getElementById('mpd').value);
+    var hd = parseInt(document.getElementById('holdDays').value);
+    var sl = parseFloat(document.getElementById('stopLoss').value);
+    var tp = parseFloat(document.getElementById('takeProfit').value);
+
+    fetch('/api/backtest', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            conditions: conds,
+            rankMethod: rank,
+            maxPerDay: mpd,
+            nStocks: 100,
+            holdDays: hd,
+            stopLoss: sl >= 0 ? sl : -1,
+            takeProfit: tp >= 0 ? tp : -1,
+        })
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+        if (d.error) {
+            document.getElementById('results').innerHTML = '<div class="error-msg">回测出错：' + d.error + '</div>';
+            document.getElementById('results').className = 'results on';
+            return;
+        }
+        render(d, conds);
+    })
+    .catch(function(e) {
+        document.getElementById('results').innerHTML = '<div class="error-msg">请求失败：' + e.message + '</div>';
+        document.getElementById('results').className = 'results on';
+    })
+    .finally(function() {
+        btn.disabled = false;
+        btn.textContent = '运行回测';
+        document.getElementById('loading').className = 'loading';
+    });
+}
+
+function render(d, conds) {
+    var g = function(v) { return v >= 0 ? 'g' : 'r'; };
+
+    var html = '';
+
+    // Metrics
+    html += '<div class="metrics">';
+    html += mc('胜率', (d.winRate * 100).toFixed(1) + '%', 'b');
+    html += mc('盈亏比', d.pf >= 999 ? '∞' : d.pf.toFixed(2), d.pf >= 1.5 ? 'g' : 'r');
+    html += mc('每笔均收益', fmt(d.avg), g(d.avg));
+    html += mc('年化收益', fmt(d.ann), g(d.ann));
+    html += mc('20年累计', fmt(d.cum), g(d.cum));
+    html += mc('总交易', d.n + ' 笔', 'b');
+    html += mc('夏普比率', d.sharpe.toFixed(2), d.sharpe > 1 ? 'g' : 'r');
+    html += mc('日均候选', d.avgPool.toFixed(1) + ' 支', 'b');
+    html += '</div>';
+
+    // Signal info
+    html += '<div style="display:flex;gap:8px;margin-bottom:16px;">';
+    html += '<div style="flex:1;background:#161b22;border:1px solid #30363d;border-radius:6px;padding:10px 14px;">';
+    html += '<div style="font-size:10px;color:#8b949e;">有信号天数</div><div style="font-size:16px;font-weight:700;color:#c9d1d9;margin-top:2px;">' + d.daysWithSignals + ' 天</div></div>';
+    html += '<div style="flex:1;background:#161b22;border:1px solid #30363d;border-radius:6px;padding:10px 14px;">';
+    html += '<div style="font-size:10px;color:#8b949e;">单日最多候选</div><div style="font-size:16px;font-weight:700;color:#c9d1d9;margin-top:2px;">' + d.maxPool + ' 支</div></div>';
+    html += '<div style="flex:1;background:#161b22;border:1px solid #30363d;border-radius:6px;padding:10px 14px;">';
+    html += '<div style="font-size:10px;color:#8b949e;">平均盈利 / 平均亏损</div><div style="font-size:14px;font-weight:700;color:#3fb950;margin-top:2px;">' + fmt(d.avgWin) + ' / ' + fmt(Math.abs(d.avgLoss)) + '</div></div>';
+    html += '</div>';
+
+    // Chart
+    html += '<div class="chart-box"><h3>累计收益曲线</h3>';
+    html += '<canvas id="eqChart" height="220"></canvas></div>';
+
+    // Yearly table
+    html += '<div class="tbl-box"><h3>逐年度表现（点击展开个股明细）</h3><table><thead><tr><th></th><th>年份</th><th>交易</th><th>胜率</th><th>均收益</th><th>累计</th></tr></thead><tbody>';
+    d.yearResults.forEach(function(y, idx) {
+        var c = y.cum >= 0 ? '#3fb950' : '#f85149';
+        html += '<tr><td style="cursor:pointer;color:#58a6ff;" onclick="toggleYear(' + idx + ')">[+]</td><td>' + y.year + '</td><td>' + y.n + '</td><td>' + (y.winRate*100).toFixed(1) + '%</td><td>' + fmt(y.avg) + '</td><td style="color:' + c + '">' + fmt(y.cum) + '</td></tr>';
+    });
+    html += '</tbody></table>';
+    // Hidden detail rows
+    d.yearResults.forEach(function(y, idx) {
+        html += '<div id="yr' + idx + '" style="display:none;margin-top:4px;">';
+        html += '<table style="margin-bottom:12px;"><thead><tr><th>#</th><th>买入日期</th><th>股票</th><th>买入价(收盘)</th><th>卖出价</th><th>原始收益</th><th>成本</th><th>净收益</th><th>退出原因</th><th>条件验证</th></tr></thead><tbody>';
+        if (y.trades && y.trades.length > 0) {
+            y.trades.forEach(function(t, ti) {
+                var tc = t.ret >= 0 ? '#3fb950' : '#f85149';
+                var icon = t.ret >= 0 ? '✅' : '❌';
+                var rc = t.rawRet >= 0 ? '#3fb950' : '#f85149';
+                var vhtml = '';
+                if (t.verify) {
+                    var parts = [];
+                    for (var k in t.verify) {
+                        var v = t.verify[k];
+                        if (k === 'bull' || k === 'yang_line' || k === 'macd_golden' || k === 'triple_ma' || k === 'is_limit_up') {
+                            parts.push(k + ':' + (v ? '<span style="color:#3fb950">✔</span>' : '<span style="color:#f85149">✘</span>'));
+                        } else {
+                            parts.push(k + ':' + v);
+                        }
+                    }
+                    vhtml = '<div style="font-size:11px;color:#8b949e;max-width:260px;line-height:1.5;">' + parts.join(' | ') + '</div>';
+                }
+                html += '<tr><td>' + (ti+1) + '</td><td>' + t.date + '</td><td>' + t.symbol + ' ' + (t.name || '') + '</td>';
+                html += '<td>' + t.buyPrice.toFixed(2) + '</td>';
+                html += '<td>' + t.sellPrice.toFixed(2) + '</td>';
+                html += '<td style="color:' + rc + '">' + (t.rawRet * 100).toFixed(2) + '%</td>';
+                html += '<td>' + (t.cost * 100).toFixed(2) + '%</td>';
+                html += '<td style="color:' + tc + '">' + (t.ret * 100).toFixed(2) + '%</td>';
+                html += '<td>' + (t.exitReason || '到期') + '</td>';
+                html += '<td>' + vhtml + '</td></tr>';
+            });
+        }
+        html += '</tbody></table></div>';
+    });
+    html += '</div>';
+
+    // Formula
+    html += '<div class="f-box"><h3>通达信选股公式</h3><div class="f-code" id="fCode">' + genFormula(conds) + '</div>';
+    html += '<button class="cp-btn" onclick="copyF()">复制到剪贴板</button></div>';
+
+    var el = document.getElementById('results');
+    el.innerHTML = html;
+    el.className = 'results on';
+
+    // Save data for yearly view
+    try { sessionStorage.setItem('backtestData', JSON.stringify(d)); } catch(e) {}
+
+    // Link to yearly detail page
+    var nav = document.getElementById('yearlyLink');
+    nav.innerHTML = '<a href="yearly.html" class="yl-link">年度交易明细 &rarr;</a>';
+
+    // Draw chart
+    setTimeout(function() { drawChart(d.equityCurve); }, 50);
+}
+
+function mc(label, value, cls) {
+    return '<div class="mc"><div class="lb">' + label + '</div><div class="vl ' + cls + '">' + value + '</div></div>';
+}
+
+function drawChart(data) {
+    var canvas = document.getElementById('eqChart');
+    if (!canvas) return;
+    var ctx = canvas.getContext('2d');
+    var rect = canvas.parentElement.getBoundingClientRect();
+    var W = rect.width - 24;
+    var H = 220;
+    canvas.width = W * 2;
+    canvas.height = H * 2;
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.scale(2, 2);
+    ctx.clearRect(0, 0, W, H);
+
+    if (!data || data.length < 2) return;
+
+    var pad = { t: 8, r: 15, b: 25, l: 55 };
+    var cW = W - pad.l - pad.r;
+    var cH = H - pad.t - pad.b;
+
+    var vals = data.map(function(d) { return d.equity; });
+    var minV = Math.min(0, Math.min.apply(null, vals));
+    var maxV = Math.max.apply(null, vals);
+    var range = maxV - minV || 1;
+
+    var x = function(i) { return pad.l + (i / (data.length - 1)) * cW; };
+    var y = function(v) { return pad.t + (1 - (v - minV) / range) * cH; };
+
+    // Grid lines
+    ctx.strokeStyle = '#21262d';
+    ctx.lineWidth = 0.5;
+    for (var i = 0; i <= 4; i++) {
+        var gy = pad.t + (i / 4) * cH;
+        ctx.beginPath(); ctx.moveTo(pad.l, gy); ctx.lineTo(W - pad.r, gy); ctx.stroke();
+        var val = maxV - (i / 4) * range;
+        ctx.fillStyle = '#6e7681';
+        ctx.font = '10px sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText((val * 100).toFixed(0) + '%', pad.l - 4, gy + 3);
+    }
+
+    // Zero line
+    if (minV < 0 && maxV > 0) {
+        ctx.strokeStyle = '#484f58';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(pad.l, y(0)); ctx.lineTo(W - pad.r, y(0)); ctx.stroke();
+    }
+
+    // Line
+    var gradient = ctx.createLinearGradient(0, pad.t, 0, pad.t + cH);
+    gradient.addColorStop(0, '#3fb950');
+    gradient.addColorStop(1, '#f85149');
+    ctx.strokeStyle = gradient;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (var j = 0; j < data.length; j++) {
+        if (j === 0) ctx.moveTo(x(j), y(data[j].equity));
+        else ctx.lineTo(x(j), y(data[j].equity));
+    }
+    ctx.stroke();
+
+    // Fill area
+    ctx.beginPath();
+    ctx.moveTo(x(0), y(0));
+    for (var k = 0; k < data.length; k++) ctx.lineTo(x(k), y(data[k].equity));
+    ctx.lineTo(x(data.length - 1), y(0));
+    ctx.closePath();
+    var fg = ctx.createLinearGradient(0, pad.t, 0, pad.t + cH);
+    if (vals[vals.length - 1] >= 0) {
+        fg.addColorStop(0, 'rgba(63,185,80,0.12)');
+        fg.addColorStop(1, 'rgba(63,185,80,0)');
+    } else {
+        fg.addColorStop(0, 'rgba(248,81,73,0)');
+        fg.addColorStop(1, 'rgba(248,81,73,0.12)');
+    }
+    ctx.fillStyle = fg;
+    ctx.fill();
+
+    // X label
+    ctx.fillStyle = '#6e7681';
+    ctx.font = '10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('交易序号 →', W / 2, H - 4);
+}
+
+function genFormula(conds) {
+    var lines = [];
+    lines.push('{ T+1 选股公式 - 当日收盘买入，次日开盘卖出 }');
+    lines.push('');
+
+    var en = function(id) { return conds.find(function(c){ return c.id === id && c.enabled; }); };
+
+    if (en('bull')) {
+        lines.push('M20:=MA(C,20); M60:=MA(C,60); M120:=MA(C,120);');
+        lines.push('牛势:=C>M20 AND M20>M60 AND M60>M120;');
+        lines.push('');
+    }
+    var pg = en('prev_gain');
+    if (pg) {
+        lines.push('前日涨幅:=(REF(C,1)-REF(C,2))/REF(C,2)*100;');
+        lines.push('涨超:=前日涨幅>' + (pg.value||1.5) + ';');
+        lines.push('');
+    }
+    if (en('yang_line')) {
+        lines.push('阳线:=C>O;');
+        lines.push('');
+    }
+    var vol = en('volume');
+    if (vol) {
+        lines.push('均量:=(REF(V,1)+REF(V,2)+REF(V,3)+REF(V,4)+REF(V,5))/5;');
+        lines.push('放量:=V>=均量*' + (vol.value||1.5) + ';');
+        lines.push('');
+    }
+    var ch = en('close_high');
+    if (ch) {
+        lines.push('振幅:=H-L;');
+        lines.push('收高位:=IF(振幅>0,(C-L)/振幅>' + (ch.value||0.65) + ',1);');
+        lines.push('');
+    }
+    if (en('macd')) {
+        lines.push('DIF:=EMA(C,12)-EMA(C,26); DEA:=EMA(DIF,9);');
+        lines.push('MACD金叉:=DIF>DEA AND DEA>0;');
+        lines.push('');
+    }
+    if (en('triple_ma')) {
+        lines.push('M5:=MA(C,5); M10:=MA(C,10);');
+        lines.push('三顺:=M5>M10 AND M10>M20;');
+        lines.push('');
+    }
+    var rsi = en('rsi');
+    if (rsi) {
+        lines.push('LC:=REF(C,1);');
+        lines.push('RSI:=SMA(MAX(C-LC,0),14,1)/SMA(ABS(C-LC),14,1)*100;');
+        lines.push('RSI_OK:=RSI>' + (rsi.min!=null?rsi.min:50) + ' AND RSI<' + (rsi.max!=null?rsi.max:70) + ';');
+        lines.push('');
+    }
+    if (en('rsi_above_50')) {
+        lines.push('LC:=REF(C,1);');
+        lines.push('RSI:=SMA(MAX(C-LC,0),14,1)/SMA(ABS(C-LC),14,1)*100;');
+        lines.push('RSI多头:=RSI>50;');
+        lines.push('');
+    }
+    var r20 = en('ret_20');
+    if (r20) {
+        lines.push('20日涨幅:=(C-REF(C,20))/REF(C,20)*100;');
+        lines.push('涨幅区间:=20日涨幅>' + (r20.min!=null?r20.min:0) + ' AND 20日涨幅<' + (r20.max!=null?r20.max:35) + ';');
+        lines.push('');
+    }
+    if (en('ret5_pos')) {
+        lines.push('5日涨幅:=(C-REF(C,5))/REF(C,5)*100;');
+        lines.push('5日涨:=5日涨幅>0;');
+        lines.push('');
+    }
+    if (en('ret10_pos')) {
+        lines.push('10日涨幅:=(C-REF(C,10))/REF(C,10)*100;');
+        lines.push('10日涨:=10日涨幅>0;');
+        lines.push('');
+    }
+    if (en('ret20_pos')) {
+        lines.push('20日涨幅:=(C-REF(C,20))/REF(C,20)*100;');
+        lines.push('20日涨:=20日涨幅>0;');
+        lines.push('');
+    }
+    var r5r = en('ret5_range');
+    if (r5r) {
+        lines.push('5日涨幅:=(C-REF(C,5))/REF(C,5)*100;');
+        lines.push('5日区间:=5日涨幅>' + (r5r.min!=null?r5r.min:0) + ' AND 5日涨幅<' + (r5r.max!=null?r5r.max:10) + ';');
+        lines.push('');
+    }
+    var r10r = en('ret10_range');
+    if (r10r) {
+        lines.push('10日涨幅:=(C-REF(C,10))/REF(C,10)*100;');
+        lines.push('10日区间:=10日涨幅>' + (r10r.min!=null?r10r.min:0) + ' AND 10日涨幅<' + (r10r.max!=null?r10r.max:15) + ';');
+        lines.push('');
+    }
+    if (en('above_ma20')) {
+        lines.push('M20:=MA(C,20);');
+        lines.push('站上MA20:=C>M20;');
+        lines.push('');
+    }
+    if (en('above_ma60')) {
+        lines.push('M60:=MA(C,60);');
+        lines.push('站上MA60:=C>M60;');
+        lines.push('');
+    }
+    if (en('prev_day_positive')) {
+        lines.push('前日涨跌:=(REF(C,1)-REF(C,2))/REF(C,2)*100;');
+        lines.push('昨日涨:=前日涨跌>0;');
+        lines.push('');
+    }
+    if (en('body')) {
+        var bd = en('body');
+        lines.push('实体:=ABS(C-O)/O*100;');
+        lines.push('实体区间:=实体>' + (bd.min!=null?bd.min:0.8) + ' AND 实体<' + (bd.max!=null?bd.max:9) + ';');
+        lines.push('');
+    }
+    if (en('no_limit_up')) {
+        lines.push('非涨停:=(C-REF(C,1))/REF(C,1)*100<9.5;');
+        lines.push('');
+    }
+
+    var parts = [];
+    ['bull','prev_gain','yang_line','volume','close_high','macd','triple_ma','rsi','rsi_above_50','ret_20','ret5_pos','ret10_pos','ret20_pos','ret5_range','ret10_range','above_ma20','above_ma60','prev_day_positive','body','no_limit_up'].forEach(function(id){
+        var names = {bull:'牛势',prev_gain:'涨超',yang_line:'阳线',volume:'放量',close_high:'收高位',macd:'MACD金叉',triple_ma:'三顺',rsi:'RSI_OK',rsi_above_50:'RSI多头',ret_20:'涨幅区间',ret5_pos:'5日涨',ret10_pos:'10日涨',ret20_pos:'20日涨',ret5_range:'5日区间',ret10_range:'10日区间',above_ma20:'站上MA20',above_ma60:'站上MA60',prev_day_positive:'昨日涨',body:'实体区间',no_limit_up:'非涨停'};
+        if (en(id)) parts.push(names[id]);
+    });
+
+    lines.push('XG:' + parts.join(' AND ') + ';');
+    lines.push('');
+    lines.push('{ 选出后按10日涨幅排序，取前2只 }');
+    return lines.join('\n');
+}
+
+function toggleYear(idx) {
+    var el = document.getElementById('yr' + idx);
+    if (!el) return;
+    var tbl = el.previousElementSibling;
+    var row = tbl.tBodies[0].rows[idx];
+    if (el.style.display === 'none') {
+        el.style.display = 'block';
+        row.cells[0].textContent = '[-]';
+    } else {
+        el.style.display = 'none';
+        row.cells[0].textContent = '[+]';
+    }
+}
+
+function copyF() {
+    var text = document.getElementById('fCode').textContent;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function() { alert('已复制'); });
+    } else {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        alert('已复制');
+    }
+}
+</script>
+</body>
+</html>

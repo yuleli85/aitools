@@ -1,0 +1,18 @@
+{
+  "name": "quant-trader",
+  "version": "1.0.0",
+  "description": "量化交易策略研究框架 - 寻找年化100%+收益的短线策略",
+  "type": "module",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "node src/main.js",
+    "quick": "node src/main.js --quick",
+    "etfs": "node src/main.js --symbols us_etfs",
+    "stocks": "node src/main.js --symbols us_stocks"
+  },
+  "dependencies": {
+    "chalk": "^5.3.0",
+    "express": "^5.2.1",
+    "yahoo-finance2": "^2.13.0"
+  }
+}
